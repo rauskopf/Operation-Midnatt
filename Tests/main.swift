@@ -413,3 +413,17 @@ pickup.tick()
 precondition(pickup.players[0]!.carrying && pickup.boxes.contains(Box(x:275,y:100)))
 precondition(!pickup.boxes.contains(Box(x:275,y:188)))
 print("Alla fem lådor från tre positioner och staplade lådor OK")
+
+let flight = Game()
+flight.select(12)
+flight.control(0,4)
+let wing = flight.players[0]!
+precondition(wing.wingAngle == 0)
+var angles = [Double]()
+for _ in 0..<55 {
+    flight.tick()
+    if !wing.grounded { angles.append(wing.wingAngle) }
+}
+precondition(angles.contains { $0 > 0.5 } && angles.contains { $0 < -0.5 })
+precondition(wing.grounded && wing.wingAngle == 0)
+print("Vingslag och landning OK")

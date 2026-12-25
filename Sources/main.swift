@@ -217,6 +217,14 @@ final class Level: SKScene {
         }
     }
 
+    private func animateWings(_ node:SKNode, _ p:Player) {
+        guard family == 4 && p.role == .wing else { return }
+        let angle = CGFloat(p.wingAngle)
+        for wing in node.children where wing.name == "wing" {
+            wing.zRotation = wing.xScale * angle
+        }
+    }
+
     private func animateFeet(_ node:SKNode, _ p:Player) {
         for (i,foot) in node.children.prefix(2).enumerated() {
             let pose = p.footPose(side:i == 0 ? -1 : 1)
@@ -449,6 +457,7 @@ final class Level: SKScene {
             let position = CGPoint(x:p.x,y:Int(p.y))
             if let figure = figures[id], figure.direction == p.direction, figure.carrying == p.carrying, figure.role == p.role {
                 animateFeet(figure.node,p)
+                animateWings(figure.node,p)
                 figure.node.position = position
                 continue
             }
@@ -475,7 +484,17 @@ final class Level: SKScene {
                     rect(node,-24,8,48,9,mint)
                     rect(node,-23,45,46,8,mint)
                 } else {
-                    for side in [-1,1] { rect(node,side*25-7,35,14,10,.white) }
+                    for side in [-1,1] {
+                        let wing = SKNode()
+                        wing.name = "wing"
+                        wing.position = CGPoint(x:side*18,y:37)
+                        wing.xScale = CGFloat(side)
+                        rect(wing,0,-5,12,10,.white)
+                        rect(wing,10,0,10,7,.white)
+                        rect(wing,4,-7,11,4,.cyan)
+                        node.addChild(wing)
+                    }
+                    animateWings(node,p)
                 }
             }
             if p.carrying { crate(node,0,50,44) }

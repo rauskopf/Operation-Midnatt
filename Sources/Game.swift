@@ -106,6 +106,11 @@ final class Player {
     var role = Role.wing
     var immunity = 0, cooldown = 0
     var stridePhase = 0.0
+    var wingAngle: Double {
+        guard role == .wing && !grounded else { return 0 }
+        // Derive the stroke from vertical speed so turning never restarts it.
+        return 0.68 * sin((18 - velocity) * 0.62)
+    }
     var grounded = true, carrying = false
     var carriedHome: Int?
 
