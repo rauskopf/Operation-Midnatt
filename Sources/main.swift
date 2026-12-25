@@ -1,0 +1,443 @@
+import Cocoa
+import CoreImage
+import SpriteKit
+import GameController
+
+final class GameView: SKView {
+    let game = Game()
+    func restart() {
+        held = 0
+        game.restart()
+        (scene as? Level)?.mobile?.setWon(false)
+    }
+    func advance() {
+        guard game.won else { return }
+        held = 0
+        game.advance()
+        (scene as? Level)?.mobile?.setWon(false)
+    }
+    var nextHeld = Set<ObjectIdentifier>()
+    let keys: [UInt16:Int] = [123:1,124:2,126:8,49:4,3:16]
+    var held = 0
+    override var acceptsFirstResponder: Bool { true }
+    override func keyDown(with e:NSEvent) {
+        if e.isARepeat { return }
+        if e.keyCode == 45, let level = scene as? Level, level.urls.count > 1 {
+            let first = level.urls.removeFirst()
+            level.urls.append(first)
+            level.showCode()
+        }
+        if e.keyCode == 36 { advance(); return }
+        if let n = Int(e.characters(byApplyingModifiers:[]) ?? ""), (1...Stage.all.count).contains(n) {
+            held = 0
+            let number = n + (e.modifierFlags.contains(.shift) ? 9 : 0)
+            game.select(number-1)
+            return
+        }
+        if e.keyCode == 15 { restart() }
+        if e.keyCode == 53 { game.leave(0); held = 0 }
+        if let bit = keys[e.keyCode] { held |= bit; game.control(0,held) }
+    }
+    override func keyUp(with e:NSEvent) {
+        if let bit = keys[e.keyCode] {
+            held &= ~bit
+            if game.players[0] != nil { game.control(0,held) }
+        }
+    }
+    @objc func releaseKeys() {
+        held = 0
+        if game.players[0] != nil { game.control(0,0) }
+    }
+    var ids = [ObjectIdentifier:Int]()
+    func poll() {
+        let pads = GCController.controllers()
+        for (key,id) in ids where !pads.contains(where:{ ObjectIdentifier($0)==key }) {
+            game.leave(id)
+            ids.removeValue(forKey:key)
+        }
+        for pad in pads {
+            guard let c = pad.extendedGamepad else { continue }
+            let key = ObjectIdentifier(pad)
+            let id = ids[key] ?? (1...).first { !ids.values.contains($0) }!
+            ids[key] = id
+            if c.buttonY.isPressed {
+                if nextHeld.insert(key).inserted { advance() }
+            } else { nextHeld.remove(key) }
+            if c.buttonB.isPressed { game.leave(id); continue }
+            guard game.players[id] != nil || c.buttonA.isPressed else { continue }
+            var b = 0
+            if c.leftThumbstick.xAxis.value < -0.35 || c.dpad.left.isPressed { b |= 1 }
+            if c.leftThumbstick.xAxis.value > 0.35 || c.dpad.right.isPressed { b |= 2 }
+            if c.buttonA.isPressed { b |= 4 }
+            if c.rightTrigger.isPressed { b |= 16 }
+            if c.buttonX.isPressed { b |= 8 }
+            game.control(id,b)
+        }
+    }
+}
+
+final class Level: SKScene {
+    let panel = SKNode()
+    let fireworks = SKNode()
+    var urls = [String]()
+    var mobile: Mobile?
+    var names = [Int:String]()
+    var nextBurst = 0.0
+    func startMobile() {
+        addChild(panel)
+        addChild(fireworks)
+        showCode()
+        do {
+            let server = try Mobile()
+            mobile = server
+            server.onAddresses = { [weak self] addresses in
+                self?.urls = addresses
+                self?.showCode()
+            }
+            server.onInput = { [weak self] id,name,b in
+                if let name = name { self?.names[id] = name }
+                (self?.view as? GameView)?.game.control(id,b)
+            }
+            server.onRestart = { [weak self] in
+                guard let v = self?.view as? GameView, v.game.won else { return }
+                v.advance()
+            }
+            server.onLeave = { [weak self] id in
+                self?.names[id] = nil
+                (self?.view as? GameView)?.game.leave(id)
+            }
+            let url = Bundle.main.url(forResource:"mobile",withExtension:"html") ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/mobile.html")
+            server.start(try String(contentsOf:url,encoding:.utf8))
+        } catch { print(error) }
+    }
+    func showCode() {
+        panel.removeAllChildren()
+        guard let url = urls.first else {
+            label(panel,"Mobilanslutning saknas",160,570,19)
+            return
+        }
+        let filter = CIFilter(name:"CIQRCodeGenerator")!
+        filter.setValue(Data(url.utf8),forKey:"inputMessage")
+        if let output = filter.outputImage {
+            let image = output.transformed(by:CGAffineTransform(scaleX:8,y:8))
+            if let cg = CIContext().createCGImage(image,from:image.extent) {
+                let texture = SKTexture(cgImage:cg)
+                texture.filteringMode = .nearest
+                rect(panel,35,497,174,174,.white)
+                let code = SKSpriteNode(texture:texture)
+                code.size = CGSize(width:144,height:144)
+                code.position = CGPoint(x:122,y:584)
+                panel.addChild(code)
+            }
+        }
+        label(panel,"Skanna för att spela",122,681,18,mint)
+        label(panel,url,122,474,16)
+        if urls.count>1 { label(panel,"N  Byt adress",122,452,16) }
+    }
+    func celebrate(_ time:Double) {
+        guard time >= nextBurst else { return }
+        nextBurst = time + 0.42
+        let x = Int.random(in:160...1120)
+        let y = Int.random(in:330...600)
+        let color = [mint,.systemPink,.yellow,.cyan,.orange].randomElement()!
+        for i in 0..<48 {
+            let a = Double(i)*Double.pi/24
+            let speed = Double.random(in:80...210)
+            let spark = SKSpriteNode(color:i%4==0 ? .white:color,size:CGSize(width:5,height:5))
+            spark.blendMode = .add
+            spark.position = CGPoint(x:x,y:y)
+            fireworks.addChild(spark)
+            let fly = SKAction.customAction(withDuration:1.35) { node,t in
+                let s = Double(t)
+                node.position = CGPoint(x:Double(x)+cos(a)*speed*s,y:Double(y)+sin(a)*speed*s-88*s*s)
+                node.alpha = max(0,1-t/1.35)
+            }
+            spark.run(.sequence([fly,.removeFromParent()]))
+        }
+    }
+    let actors = SKNode()
+    let mint = NSColor(red:0.36,green:1,blue:0.8,alpha:1)
+    let night = NSColor(red:0.045,green:0.07,blue:0.19,alpha:1)
+    let stone = NSColor(red:0.19,green:0.24,blue:0.45,alpha:1)
+    func rect(_ parent:SKNode,_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ color:NSColor) {
+        let n = SKSpriteNode(color:color,size:CGSize(width:w,height:h))
+        n.anchorPoint = .zero
+        n.position = CGPoint(x:x,y:y)
+        parent.addChild(n)
+    }
+    func label(_ parent:SKNode,_ s:String,_ x:Int,_ y:Int,_ size:CGFloat,_ color:NSColor = .white) {
+        let n = SKLabelNode(fontNamed:"AvenirNext-Bold")
+        n.text = s
+        n.fontSize = size
+        n.fontColor = color
+        n.position = CGPoint(x:x,y:y)
+        parent.addChild(n)
+    }
+    private let world = SKNode()
+    private let terrain = SKNode()
+    private var cameraState = TeamCamera()
+    private var current = -1
+    private var ledges = [SKNode]()
+    private var family:Int { current / 3 }
+    private var wheelNodes = [SKNode]()
+    private var monsterNodes = [SKNode]()
+    private var boltNodes = [SKNode]()
+    private func syncEnemies(_ g:Game) {
+        while wheelNodes.count > g.wheels.count { wheelNodes.removeLast().removeFromParent() }
+        while wheelNodes.count < g.wheels.count {
+            let wheel = SKNode()
+            for j in 0..<4 {
+                let spoke = SKNode()
+                rect(spoke,-21,-6,42,12,.orange)
+                spoke.zRotation = CGFloat(j) * .pi / 4
+                wheel.addChild(spoke)
+            }
+            rect(wheel,-7,-7,14,14,night)
+            rect(wheel,-4,-4,8,8,.yellow)
+            terrain.addChild(wheel)
+            wheelNodes.append(wheel)
+        }
+        for (i,w) in g.wheels.enumerated() {
+            wheelNodes[i].position = CGPoint(x:w.x,y:w.y)
+            wheelNodes[i].zRotation = CGFloat(w.spin) / -21
+        }
+        while monsterNodes.count > g.monsters.count { monsterNodes.removeLast().removeFromParent() }
+        while monsterNodes.count < g.monsters.count {
+            let m = SKNode()
+            rect(m,-22,-15,44,30,.systemRed)
+            for x in [-17,9] {
+                rect(m,x,14,8,9,.orange)
+                rect(m,x,-22,8,8,.systemPink)
+                rect(m,x,1,8,8,.yellow)
+            }
+            rect(m,-12,-10,24,5,night)
+            terrain.addChild(m)
+            monsterNodes.append(m)
+        }
+        for (i,m) in g.monsters.enumerated() {
+            monsterNodes[i].position = CGPoint(x:m.x,y:m.y)
+        }
+        while boltNodes.count > g.shots.count { boltNodes.removeLast().removeFromParent() }
+        while boltNodes.count < g.shots.count {
+            let bolt = SKNode()
+            rect(bolt,-11,-5,22,10,.orange)
+            rect(bolt,-7,-2,14,4,.white)
+            terrain.addChild(bolt)
+            boltNodes.append(bolt)
+        }
+        for (i,s) in g.shots.enumerated() { boltNodes[i].position = CGPoint(x:s.x,y:s.y) }
+    }
+
+    private let accents:[NSColor] = [.systemOrange,.systemRed,.cyan,.systemPink,.systemPurple]
+
+    override func didMove(to view:SKView) {
+        backgroundColor = night
+        for i in 1...150 { rect(self,i*379%1280,i*i*17%680+40,2,2,.white) }
+        for i in 0...31 {
+            let h = 70+i*73%190
+            rect(self,i*41,0,39,h,stone.withAlphaComponent(0.45))
+            for j in stride(from:35,to:h-10,by:24) {
+                rect(self,i*41+8,j,6,9,.systemOrange.withAlphaComponent(0.45))
+            }
+        }
+        addChild(world)
+        world.addChild(terrain)
+        world.addChild(actors)
+        actors.addChild(crates)
+        startMobile()
+        addChild(status)
+
+    }
+
+    private func build(_ g:Game) {
+        for f in figures.values { f.node.removeFromParent() }
+        figures.removeAll()
+        current = g.index
+        cameraState = TeamCamera()
+        lastCount = -1
+        terrain.removeAllChildren()
+        ledges.removeAll()
+        wheelNodes.removeAll()
+        monsterNodes.removeAll()
+        boltNodes.removeAll()
+        let alternate:[[NSColor]] = [accents,[.systemTeal,.orange,.systemBlue,.systemYellow,.cyan],
+                                       [.systemPink,.yellow,.systemPurple,.systemTeal,.systemOrange]]
+        let accent = alternate[g.variation][family]
+        for l in g.stage.ledges {
+            let n = SKNode()
+            terrain.addChild(n)
+            ledges.append(n)
+            let w = l.right-l.left
+            n.position = CGPoint(x:Double(l.left),y:l.height(l.left))
+            let slope = (l.height(l.right)-l.height(l.left))/Double(w)
+            n.zRotation = CGFloat(atan(slope))
+            n.xScale = CGFloat(sqrt(1+slope*slope))
+            let depth = family == 0 || family == 3 || family == 4 ? l.top+40 : 24
+            let edge:NSColor = l.kind == .spring ? .yellow : accent
+            rect(n,0,-depth,w,depth,stone)
+            rect(n,0,-6,w,6,current == 0 ? .white : edge)
+            for x in stride(from:12,to:w-10,by:38) {
+                if family == 3 && l.kind != .spring {
+                    for y in stride(from:32,to:depth,by:36) {
+                        rect(n,x,-y,10,14,(x+y)%5 == 0 ? .yellow : night)
+                    }
+                } else if family == 2 {
+                    rect(n,x,-28-x%13,10,20+x%13,edge.withAlphaComponent(0.65))
+                } else {
+                    rect(n,x,-18,8,7,edge)
+                }
+            }
+            if l.kind == .spring { label(n,"⇧  ⇧  ⇧",w/2,-49,28,.yellow) }
+            if l.kind == .ice { label(n,"◇   ◇   ◇",w/2,-22,16,night) }
+        }
+        if family == 1 {
+            rect(terrain,0,76,g.padEnd,24,stone)
+            rect(terrain,0,94,g.padEnd,6,accent)
+            rect(terrain,g.padEnd,0,110,100,night)
+            label(terrain,"↓",g.padEnd+55,60,24,.orange)
+        }
+        if family == 0 {
+            let markers = current == 1 ? [(g.wall-50,100)] : [(g.wall-50,100),(g.wall-138,100),(g.wall-50,188)]
+            for s in markers {
+                rect(terrain,s.0-43,s.1,86,86,mint.withAlphaComponent(0.24))
+                label(terrain,"+",s.0,s.1+31,34,mint)
+            }
+        }
+        if family == 4 {
+            for x in g.beams {
+                let y = g.stage.ledges.first { x >= $0.left && x <= $0.right }!.top
+                rect(terrain,x-10,y,20,1100,.systemPink.withAlphaComponent(0.5))
+                rect(terrain,x-3,y,6,1100,.white)
+                label(terrain,"SKÖLD",x-78,y+85,18,mint)
+            }
+        }
+        let goal = g.stage.goal, last = g.stage.ledges.last!
+        rect(ledges.last!,goal-last.left-65,0,130,12,mint)
+        label(terrain,"MÅL ↓",goal,Int(last.height(goal))+34,22,mint)
+    }
+
+    private func presentStage(_ g:Game) {
+        if current != g.index { build(g) }
+        cameraState.follow(g)
+        let s = cameraState.scale
+        world.setScale(CGFloat(s))
+        world.position = CGPoint(x:640-cameraState.x*s,y:360-cameraState.y*s)
+        syncEnemies(g)
+        for (i,n) in ledges.enumerated() where g.stage.ledges[i].kind == .ice {
+            n.alpha = g.missing(i) ? 0.12 : (g.cracks[i] != nil && g.frame%12<6 ? 0.45 : 1)
+        }
+    }
+    private let crates = SKNode()
+    private let status = SKNode()
+    private var crateNodes = [SKNode]()
+    private var lastCount = -1
+    private var lastWin = false
+    private var figures = [Int:(node:SKNode, direction:Int, carrying:Bool, role:Player.Role)]()
+
+    func crate(_ parent:SKNode,_ x:Int,_ y:Int,_ size:Int) {
+        rect(parent,x-size/2,y,size,size,.systemOrange)
+        rect(parent,x-size/2+6,y+6,size-12,size-12,.brown)
+        label(parent,"×",x,y+size/5,CGFloat(size)*0.9,.systemOrange)
+    }
+    var previous = 0.0, elapsed = 0.0
+    override func update(_ time:TimeInterval) {
+        guard let v = view as? GameView else { return }
+        v.poll()
+        let game = v.game
+        elapsed += min(0.1,time-previous)
+        previous = time
+        while elapsed >= 1.0/60 { game.tick(); elapsed -= 1.0/60 }
+        presentStage(game)
+        if lastCount != game.players.count || lastWin != game.won {
+            let waiting = game.players.isEmpty
+            panel.setScale(waiting ? 1 : 0.67)
+            panel.position = CGPoint(x:0,y:waiting ? 0 : 230)
+            lastCount = game.players.count
+            lastWin = game.won
+            status.removeAllChildren()
+            rect(status,240,650,1040,70,night)
+            label(status,"\(current+1) / 15    \(game.stage.name.uppercased())",640,685,22,mint)
+            label(status,game.stage.hint,640,658,16)
+            label(status,"Spelare  \(game.players.count)",1160,680,18,mint)
+            rect(status,0,0,1280,35,night)
+            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa   ·   ↑ / X  Aktion   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–6  Bana",640,12,15)
+            if game.won {
+                let action = current == Stage.all.count-1 ? "Spela från början" : "Nästa bana"
+                rect(status,300,395,680,96,night)
+                label(status,"Ni klarade \(game.stage.name)!",640,449,26,mint)
+                label(status,"\(action)   ·   Enter, Y eller mobilen",640,414,19)
+            } else if game.players.isEmpty {
+                label(status,"Skanna koden, tryck på en pil eller A",640,430,23)
+            }
+        }
+        mobile?.setStage(current)
+        mobile?.setWon(game.won)
+        panel.isHidden = game.won
+        if game.won { celebrate(time) }
+        else if fireworks.children.count > 0 { fireworks.removeAllChildren() }
+        while crateNodes.count > game.boxes.count { crateNodes.removeLast().removeFromParent() }
+        for (i,b) in game.boxes.enumerated() {
+            if i == crateNodes.count {
+                let node = SKNode()
+                crate(node,0,0,86)
+                crates.addChild(node)
+                crateNodes.append(node)
+            }
+            crateNodes[i].position = CGPoint(x:b.x,y:b.y)
+        }
+        for id in figures.keys where game.players[id] == nil {
+            figures.removeValue(forKey:id)?.node.removeFromParent()
+        }
+        for (id,p) in game.players {
+            let position = CGPoint(x:p.x,y:Int(p.y))
+            if let figure = figures[id], figure.direction == p.direction, figure.carrying == p.carrying, figure.role == p.role {
+                figure.node.position = position
+                continue
+            }
+            figures[id]?.node.removeFromParent()
+            let node = SKNode()
+            node.position = position
+            actors.addChild(node)
+            figures[id] = (node,p.direction,p.carrying,p.role)
+            let color:NSColor = [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
+            rect(node,-16,0,12,12,color)
+            rect(node,4,0,12,12,color)
+            rect(node,-19,8,38,41,color)
+            rect(node,-14,23,28,18,night)
+            for i in [-7,5] { rect(node,i+2*p.direction,28,4,8,.white) }
+            if family == 4 {
+                if p.role == .gunner {
+                    rect(node,p.direction == 1 ? 12 : -34,19,22,11,.orange)
+                    rect(node,-19,44,38,7,.yellow)
+                } else if p.role == .shield {
+                    rect(node,-24,8,48,9,mint)
+                    rect(node,-23,45,46,8,mint)
+                } else {
+                    for side in [-1,1] { rect(node,side*25-7,35,14,10,.white) }
+                }
+            }
+            if p.carrying { crate(node,0,50,44) }
+            let name = names[id].map { "\($0) · \(-id)" } ?? (id==0 ? "Mac":"P\(id)")
+            let role = family == 4 ? [" · Vinge"," · Sköld"," · Skytt"][p.role.rawValue] : ""
+            label(node,name+role,0,(p.carrying ? 100:56),16)
+        }
+
+    }
+}
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let window = NSWindow(contentRect:NSMakeRect(0,0,1024,576),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
+window.title = "Operation Midnatt"
+window.isReleasedWhenClosed = false
+let view = GameView(frame:window.contentView!.bounds)
+window.contentView = view
+let scene = Level(size:CGSize(width:1280,height:720))
+scene.scaleMode = .aspectFit
+view.presentScene(scene)
+window.center()
+window.makeKeyAndOrderFront(nil)
+window.makeFirstResponder(view)
+NotificationCenter.default.addObserver(view,selector:#selector(GameView.releaseKeys),name:NSWindow.didResignKeyNotification,object:window)
+NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:window,queue:.main) { _ in app.terminate(nil) }
+app.activate(ignoringOtherApps:true)
+app.run()
