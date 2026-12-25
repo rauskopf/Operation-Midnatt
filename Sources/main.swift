@@ -5,6 +5,11 @@ import GameController
 
 final class GameView: SKView {
     let game = Game()
+    private let effects = Effects()
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        game.sound = { [weak self] cue in self?.effects.play(cue) }
+    }
     func restart() {
         held = 0
         game.restart()
@@ -17,11 +22,12 @@ final class GameView: SKView {
         (scene as? Level)?.mobile?.setWon(false)
     }
     var nextHeld = Set<ObjectIdentifier>()
-    let keys: [UInt16:Int] = [123:1,124:2,126:8,49:4,3:16]
+    let keys: [UInt16:Int] = [123:1,124:2,126:8,49:4]
     var held = 0
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with e:NSEvent) {
         if e.isARepeat { return }
+        if e.keyCode == 46 { effects.toggle(); return }
         if e.keyCode == 45, let level = scene as? Level, level.urls.count > 1 {
             let first = level.urls.removeFirst()
             level.urls.append(first)
@@ -69,7 +75,6 @@ final class GameView: SKView {
             if c.leftThumbstick.xAxis.value < -0.35 || c.dpad.left.isPressed { b |= 1 }
             if c.leftThumbstick.xAxis.value > 0.35 || c.dpad.right.isPressed { b |= 2 }
             if c.buttonA.isPressed { b |= 4 }
-            if c.rightTrigger.isPressed { b |= 16 }
             if c.buttonX.isPressed { b |= 8 }
             game.control(id,b)
         }
@@ -179,6 +184,47 @@ final class Level: SKScene {
     private var current = -1
     private var ledges = [SKNode]()
     private var family:Int { current / 3 }
+    private var laserNodes = [Int:SKNode]()
+    private var batNodes = [SKNode]()
+    private func showBats(_ game:Game) {
+        while batNodes.count < game.bats.count {
+            let body = SKNode()
+            for sign in [-1,1] {
+                let wing = SKNode()
+                wing.xScale = CGFloat(sign)
+                wing.position = CGPoint(x:sign*7,y:2)
+                rect(wing,0,-6,16,14,.systemPurple)
+                rect(wing,11,-2,13,16,.systemPurple)
+                rect(wing,21,6,8,11,.systemPink)
+                rect(wing,5,4,12,4,.systemPink)
+                body.addChild(wing)
+            }
+            rect(body,-12,-11,24,22,.systemIndigo)
+            for x in [-10,5] {
+                rect(body,x,10,5,7,.systemPurple)
+                rect(body,x,0,5,5,.yellow)
+                rect(body,x,-14,4,5,.white)
+            }
+            terrain.addChild(body)
+            batNodes.append(body)
+        }
+        for (i,bat) in game.bats.enumerated() {
+            let n = batNodes[i]
+            n.position = CGPoint(x:bat.x,y:bat.y)
+            let flap = CGFloat(sin(Double(game.frame)*0.36+bat.phase))*0.66
+            n.children[0].zRotation = -flap
+            n.children[1].zRotation = flap
+        }
+    }
+
+    private func animateFeet(_ node:SKNode, _ p:Player) {
+        for (i,foot) in node.children.prefix(2).enumerated() {
+            let pose = p.footPose(side:i == 0 ? -1 : 1)
+            foot.position = CGPoint(x:pose.x,y:pose.y+6)
+            foot.zRotation = CGFloat(pose.angle)
+        }
+    }
+
     private var wheelNodes = [SKNode]()
     private var monsterNodes = [SKNode]()
     private var boltNodes = [SKNode]()
@@ -257,13 +303,15 @@ final class Level: SKScene {
         lastCount = -1
         terrain.removeAllChildren()
         ledges.removeAll()
+        laserNodes.removeAll()
+        batNodes.removeAll()
         wheelNodes.removeAll()
         monsterNodes.removeAll()
         boltNodes.removeAll()
         let alternate:[[NSColor]] = [accents,[.systemTeal,.orange,.systemBlue,.systemYellow,.cyan],
                                        [.systemPink,.yellow,.systemPurple,.systemTeal,.systemOrange]]
         let accent = alternate[g.variation][family]
-        for l in g.stage.ledges {
+        for (row,l) in g.stage.ledges.enumerated() {
             let n = SKNode()
             terrain.addChild(n)
             ledges.append(n)
@@ -273,7 +321,8 @@ final class Level: SKScene {
             n.zRotation = CGFloat(atan(slope))
             n.xScale = CGFloat(sqrt(1+slope*slope))
             let depth = family == 0 || family == 3 || family == 4 ? l.top+40 : 24
-            let edge:NSColor = l.kind == .spring ? .yellow : accent
+            let boost = row == g.stage.boostRow
+            let edge:NSColor = boost || l.kind == .spring ? .yellow : accent
             rect(n,0,-depth,w,depth,stone)
             rect(n,0,-6,w,6,current == 0 ? .white : edge)
             for x in stride(from:12,to:w-10,by:38) {
@@ -286,6 +335,9 @@ final class Level: SKScene {
                 } else {
                     rect(n,x,-18,8,7,edge)
                 }
+            }
+            if boost {
+                for x in stride(from:25,to:w-8,by:48) { label(n,"⇧",x,4,22,.yellow) }
             }
             if l.kind == .spring { label(n,"⇧  ⇧  ⇧",w/2,-49,28,.yellow) }
             if l.kind == .ice { label(n,"◇   ◇   ◇",w/2,-22,16,night) }
@@ -305,10 +357,12 @@ final class Level: SKScene {
         }
         if family == 4 {
             for x in g.beams {
-                let y = g.stage.ledges.first { x >= $0.left && x <= $0.right }!.top
-                rect(terrain,x-10,y,20,1100,.systemPink.withAlphaComponent(0.5))
-                rect(terrain,x-3,y,6,1100,.white)
-                label(terrain,"SKÖLD",x-78,y+85,18,mint)
+                let beam = SKNode()
+                rect(beam,-10,0,20,1800,.systemPink.withAlphaComponent(0.5))
+                rect(beam,-3,0,6,1800,.white)
+                rect(beam,-13,0,26,4,.systemPink)
+                terrain.addChild(beam)
+                laserNodes[x] = beam
             }
         }
         let goal = g.stage.goal, last = g.stage.ledges.last!
@@ -323,6 +377,8 @@ final class Level: SKScene {
         world.setScale(CGFloat(s))
         world.position = CGPoint(x:640-cameraState.x*s,y:360-cameraState.y*s)
         syncEnemies(g)
+        showBats(g)
+        for (x,beam) in laserNodes { beam.position = CGPoint(x:Double(x),y:g.beamBottom(x)) }
         for (i,n) in ledges.enumerated() where g.stage.ledges[i].kind == .ice {
             n.alpha = g.missing(i) ? 0.12 : (g.cracks[i] != nil && g.frame%12<6 ? 0.45 : 1)
         }
@@ -360,7 +416,7 @@ final class Level: SKScene {
             label(status,game.stage.hint,640,658,16)
             label(status,"Spelare  \(game.players.count)",1160,680,18,mint)
             rect(status,0,0,1280,35,night)
-            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa   ·   ↑ / X  Aktion   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–6  Bana",640,12,15)
+            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa eller skjut   ·   ↑ / X  Aktion   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–6  Bana   ·   M  Ljud",640,12,15)
             if game.won {
                 let action = current == Stage.all.count-1 ? "Spela från början" : "Nästa bana"
                 rect(status,300,395,680,96,night)
@@ -389,8 +445,10 @@ final class Level: SKScene {
             figures.removeValue(forKey:id)?.node.removeFromParent()
         }
         for (id,p) in game.players {
+            if id < 0 { mobile?.setShooter(id,p.role == .gunner) }
             let position = CGPoint(x:p.x,y:Int(p.y))
             if let figure = figures[id], figure.direction == p.direction, figure.carrying == p.carrying, figure.role == p.role {
+                animateFeet(figure.node,p)
                 figure.node.position = position
                 continue
             }
@@ -402,6 +460,10 @@ final class Level: SKScene {
             let color:NSColor = [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
             rect(node,-16,0,12,12,color)
             rect(node,4,0,12,12,color)
+            for case let foot as SKSpriteNode in node.children.prefix(2) {
+                foot.anchorPoint = CGPoint(x:0.5,y:0.5)
+            }
+            animateFeet(node,p)
             rect(node,-19,8,38,41,color)
             rect(node,-14,23,28,18,night)
             for i in [-7,5] { rect(node,i+2*p.direction,28,4,8,.white) }

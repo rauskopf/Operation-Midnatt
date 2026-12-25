@@ -1,3 +1,5 @@
+import Foundation
+
 struct Ledge {
     enum Kind { case normal, ice, spring }
     let left: Int, right: Int, top: Int, kind: Kind
@@ -20,11 +22,13 @@ struct Stage {
     let goal:Int
     var start = 100
     var lasers:[Int] = []
+    var boostRow:Int? = nil
+    var crateSpots:[(Int,Int)] = []
 
-    private static func clock(_ title:String,_ width:Int,_ goal:Int,_ spans:[(Int,Int,Int)]) -> Stage {
-        let ramps = spans.enumerated().map { i,s in Ledge(s.0,s.1,100+94*i,downhill:s.2) }
-        return Stage(name:title,hint:"Hoppa över hålet och undvik kugghjulen. En träff skickar dig till start.",
-                     width:width,ledges:ramps,goal:goal)
+    private static func clock(_ title:String,_ width:Int,_ goal:Int,_ spans:[(Int,Int,Int)], boost:Int? = nil, crates:[(Int,Int)] = []) -> Stage {
+        let ramps = spans.enumerated().map { i,s in Ledge(s.0,s.1,100+94*i+(i > (boost ?? spans.count) ? 92 : 0),downhill:s.2) }
+        let hint = !crates.isEmpty ? "Hämta lådor vid kanterna. Lägg dem i vägen för kugghjulen med ↑ / X." : boost != nil ? "Sicksack uppåt! Ta den gula fjädern till nästa ramp och undvik kugghjulen." : "Hoppa över hålet och undvik kugghjulen. En träff skickar dig till start."
+        return Stage(name:title,hint:hint,width:width,ledges:ramps,goal:goal,boostRow:boost,crateSpots:crates)
     }
     static let all:[Stage] = [
         Stage(name:"Muren I · Trappan",hint:"Bygg en trappa av lådor. Släpp i luften för att kasta.",width:1280,
@@ -37,13 +41,14 @@ struct Stage {
                       Ledge(1590,1800,530),Ledge(1860,2050,620)],goal:1960),
         clock("Klockverket I · Pendeln",1360,1220,[
             (258,1360,-1),(1040,1340,-1),(350,1100,1),(90,390,1),(300,1060,-1),(990,1340,-1)]),
-        clock("Klockverket II · Spiralen",1150,260,[
-            (340,1150,-1),(550,1130,-1),(120,940,1),(255,1080,-1),
-            (65,820,1),(215,1100,-1),(95,925,1),(165,1070,-1)]),
+        clock("Klockverket II · Spiralen",1460,250,[
+            (340,1460,-1),(990,1350,-1),(445,1060,1),(110,505,1),
+            (350,1220,-1),(1140,1420,-1),(470,1190,1),(200,535,1)],boost:3),
         clock("Klockverket III · Dubbelverket",1620,1430,[
             (420,1620,-1),(730,1290,-1),(1170,1590,-1),(530,1220,1),
             (60,620,1),(480,1350,-1),(1160,1610,-1),(240,1230,1),
-            (80,410,1),(280,1530,-1)]),
+            (80,410,1),(280,1530,-1)],
+            crates:[(0,1200),(2,1490),(4,130),(6,1490),(8,135)]),
         Stage(name:"Islyktan I · Froststigen",hint:"Is med diamanter brister och fryser sedan igen.",width:1100,
               ledges:[Ledge(0,1100,100),Ledge(230,455,195,.ice),Ledge(520,730,290),
                       Ledge(790,1030,385,.ice),Ledge(540,740,480),Ledge(300,490,575,.ice),
@@ -73,13 +78,13 @@ struct Stage {
                       Ledge(1020,1220,290),Ledge(1320,1540,205,.spring),Ledge(1580,1800,400),
                       Ledge(1880,2040,475),Ledge(2110,2260,550),Ledge(2340,2500,470),
                       Ledge(2600,2800,500)],goal:2700),
-        Stage(name:"Pulsverket I · Porten",hint:"↑ / X  Byt även i luften   ·   Vinge hoppar högt   ·   Sköld tål laser   ·   Skytt skjuter med F / RT",width:2060,
+        Stage(name:"Pulsverket I · Porten",hint:"↑ / X  Byt även i luften   ·   Vinge hoppar högt   ·   Sköld tål laser   ·   Skytt skjuter med hoppknappen",width:2060,
               ledges:[Ledge(0,410,100),Ledge(455,980,280),Ledge(1040,1340,350),
                       Ledge(1400,2060,530)],goal:1950,lasers:[740,1680]),
-        Stage(name:"Pulsverket II · Laserslussen",hint:"Börja med Sköld vid lasern. Växla till Skytt för att rensa vägen.",width:2390,
+        Stage(name:"Pulsverket II · Laserslussen",hint:"Hoppa med Sköld i strålen så kan en lagkamrat gå under.",width:2390,
               ledges:[Ledge(0,760,100),Ledge(830,1240,175),Ledge(1310,1640,360),
                       Ledge(1710,2390,430)],goal:2270,lasers:[230,1020,1960,2130]),
-        Stage(name:"Pulsverket III · Luftstriden",hint:"Hoppa med Vinge. Byt två gånger i luften och skjut med F / RT.",width:2580,
+        Stage(name:"Pulsverket III · Luftstriden",hint:"Hoppa med Vinge. Byt två gånger i luften och skjut med hoppknappen.",width:2580,
               ledges:[Ledge(0,235,100),Ledge(305,790,295),Ledge(865,1230,475),
                       Ledge(1300,1840,385),Ledge(1910,2580,565)],goal:2470,lasers:[620,1520,2230])
     ]
@@ -88,6 +93,7 @@ struct Box: Equatable {
     var x: Double
     var y: Double
     var vx = 0.0, vy = 0.0
+    var home: Int?
 }
 
 final class Player {
@@ -99,10 +105,26 @@ final class Player {
     enum Role:Int { case wing, shield, gunner }
     var role = Role.wing
     var immunity = 0, cooldown = 0
+    var stridePhase = 0.0
     var grounded = true, carrying = false
+    var carriedHome: Int?
+
+    func footPose(side:Double) -> (x:Double,y:Double,angle:Double) {
+        let facing = Double(direction)
+        let swing = side*sin(stridePhase)
+        let lift = max(0,side*cos(stridePhase))*min(1,stridePhase)
+        return (facing*(side*10 + (grounded ? 6*swing : 3*side)),
+                grounded ? 5*lift : 3,
+                grounded ? facing*swing*0.16 : 0)
+    }
+}
+
+enum Cue: CaseIterable {
+    case jump, lift, drop, spring, fire, hit, switchRole, win
 }
 
 final class Game {
+    var sound: (Cue) -> Void = { _ in }
     private(set) var frame = 0
     private(set) var index = 0
     var stage: Stage { Stage.all[index] }
@@ -113,6 +135,76 @@ final class Game {
     var beams:[Int] { stage.lasers }
     var padEnd:Int { stage.ledges[0].left-110 }
     var wall:Int { stage.ledges[1].left }
+    // Evaluate shields only after every player has moved, regardless of join order.
+    func beamBottom(_ x:Int) -> Double {
+        var bottom = Double(stage.ledges.first { x >= $0.left && x <= $0.right }?.top ?? 0)
+        for p in players.values where p.role == .shield && abs(p.x-x)<26 {
+            bottom = max(bottom,p.y+45)
+        }
+        return bottom
+    }
+
+    private func lasers() {
+        for x in beams {
+            let bottom = beamBottom(x)
+            for p in players.values where p.role != .shield && abs(p.x-x)<22 && p.y+49 > bottom {
+                respawn(p)
+            }
+        }
+    }
+
+    private var homeBoxes = [Box]()
+    private var pendingHomes = Set<Int>()
+    private func restoreCrates() {
+        for home in pendingHomes {
+            let b = homeBoxes[home]
+            if boxes.contains(where:{ abs($0.x-b.x)<88 && abs($0.y-b.y)<88 }) { continue }
+            boxes.append(b)
+            pendingHomes.remove(home)
+        }
+    }
+
+    private func smashCrates() {
+        for i in wheels.indices.reversed() {
+            let w = wheels[i]
+            if let j = boxes.firstIndex(where: { b in
+                let dx = max(0,abs(Double(w.x)-b.x)-44)
+                let dy = max(0,abs(Double(w.y)-b.y-44)-44)
+                return dx*dx+dy*dy <= 21*21
+            }) {
+                wheels.remove(at:i)
+                if let home = boxes.remove(at:j).home { pendingHomes.insert(home) }
+                sound(.hit)
+            }
+        }
+    }
+
+    struct Bat {
+        let homeX:Double, homeY:Double, phase:Double, rate:Double
+        var x = 0.0, y = 0.0
+        mutating func fly(_ frame:Int) {
+            let t = Double(frame)*rate
+            let angle = phase+t+0.28*sin(t*0.68)
+            let radius = 65+12*cos(phase+t*0.43)
+            x = homeX + radius*cos(angle)
+            y = homeY + radius*sin(angle)
+        }
+    }
+    private(set) var bats = [Bat]()
+    var randomPhase: () -> Double = { Double.random(in:0..<(2 * .pi)) }
+    private func populateBats() {
+        bats.removeAll()
+        guard family == 3 else { return }
+        let roofs = [[1,4],[2,4,7],[2,4,7,9]][variation]
+        for (i,row) in roofs.enumerated() {
+            let l = stage.ledges[row]
+            var bat = Bat(homeX:Double(l.left+l.right)/2, homeY:Double(l.top+141),
+                          phase:randomPhase(), rate:(i%2 == 0 ? 1.0 : -1.0)*(0.031+Double(i)*0.004))
+            bat.fly(0)
+            bats.append(bat)
+        }
+    }
+
     struct Wheel {
         var row:Int, x:Int, y:Int, direction:Int
         var fall = 0, spin = 0
@@ -172,6 +264,7 @@ final class Game {
             let s = shots[i]
             if let hit = monsters.firstIndex(where:{ abs(s.x-$0.x)<28 && abs(s.y-$0.y)<25 }) {
                 monsters.remove(at:hit)
+                sound(.hit)
                 shots[i].life = 0
             }
         }
@@ -191,6 +284,7 @@ final class Game {
         p.velocity = 0
         p.grounded = true
         p.immunity = 75
+        sound(.hit)
     }
 
     static let initialBoxes = [240,365,490,610].map { Box(x:Double($0),y:100) }
@@ -209,9 +303,12 @@ final class Game {
         won = false
         frame = 0
         cracks.removeAll()
+        pendingHomes.removeAll()
+        homeBoxes.removeAll()
         wheels.removeAll()
         shots.removeAll()
         monsters.removeAll()
+        populateBats()
         if family == 4 {
             for (i,l) in stage.ledges.enumerated() where i != 2 {
                 let left = l.left + (i == 0 ? (variation == 1 ? 440 : 240) : 130)
@@ -224,6 +321,11 @@ final class Game {
         case 0: boxes = Game.initialBoxes
         case 1: boxes = [Box(x:275,y:100),Box(x:275,y:188),Box(x:400,y:100)]
         case 2: boxes = [295,545,810].flatMap { x in [Box(x:Double(x),y:100),Box(x:Double(x),y:188)] }
+        case 5:
+            for (row,x) in stage.crateSpots {
+                homeBoxes.append(Box(x:Double(x),y:stage.ledges[row].height(x),home:homeBoxes.count))
+            }
+            boxes = homeBoxes
         default: boxes = []
         }
         players = players.mapValues { _ in newcomer() }
@@ -247,11 +349,19 @@ final class Game {
         if let p = players.removeValue(forKey:id), p.carrying { drop(p) }
     }
 
+    // Only the approach to the first wall blocks horizontal movement.
+    private func boxX(from:Double, to:Double, bottom:Double) -> Double {
+        let edge = family == 0 && from < Double(wall) && bottom < Double(stage.ledges[1].top) ? wall-44 : stage.width-44
+        return min(Double(edge),max(44,to))
+    }
+
     func drop(_ p: Player) {
         let airborne = !p.grounded
         let offset = airborne ? 0 : p.direction * 67
-        let x = min(Double(wall-44),max(44,Double(p.x + offset)))
-        var box = Box(x:x,y:p.y + (airborne ? 50 : 0))
+        let bottom = p.y + (airborne ? 50 : 0)
+        let x = boxX(from:Double(p.x),to:Double(p.x + offset),bottom:bottom)
+        var box = Box(x:x,y:bottom,home:p.carriedHome)
+        p.carriedHome = nil
         box.vx = Double(p.speed)
         box.vy = airborne ? 8 : 0
         // A moving release must not skip past the near face of an obstacle.
@@ -265,18 +375,25 @@ final class Game {
                 }
             }
         }
+        if index == 5 && !airborne {
+            for ramp in stage.ledges where box.x >= Double(ramp.left) && box.x <= Double(ramp.right) {
+                let height = ramp.height(Int(box.x.rounded()))
+                if abs(height-p.y)<5 { box.y = height }
+            }
+        }
         while let other = boxes.first(where: { abs($0.x-box.x)<88 && abs($0.y-box.y)<88 }) {
             box.y = other.y + 88
         }
         boxes.append(box)
         p.carrying = false
+        sound(.drop)
     }
 
     private func moveBoxes() {
         // Resolve each axis separately. Lower boxes move first so stacks can fall.
         for i in boxes.indices.sorted(by: { boxes[$0].y < boxes[$1].y }) {
             var b = boxes[i]
-            var x = min(Double(wall-44),max(44,b.x+b.vx))
+            var x = boxX(from:b.x,to:b.x+b.vx,bottom:b.y)
             for j in boxes.indices where i != j {
                 let other = boxes[j]
                 guard abs(b.y-other.y)<88 else { continue }
@@ -285,7 +402,15 @@ final class Game {
             }
             if x != b.x+b.vx { b.vx = 0 }
             b.x = x
-            var floor = 100.0
+            // Gaps can be narrower than a crate. Its centre determines support.
+            var floor = -Double.infinity
+            if index == 5 && x <= Double(padEnd) && b.y >= 100 { floor = 100 }
+            for l in stage.ledges where x >= Double(l.left) && x <= Double(l.right) {
+                let height = l.height(Int(x.rounded()))
+                // A sliding crate can move up a shallow slope without falling through.
+                let tolerance = l.downhill == 0 ? 0.0 : 0.5
+                if b.y+tolerance >= height { floor = max(floor,height) }
+            }
             var ceiling = Double.infinity
             for j in boxes.indices where i != j && abs(boxes[j].x-x)<88 {
                 let other = boxes[j]
@@ -301,17 +426,31 @@ final class Game {
             }
             boxes[i] = b
         }
+        for i in boxes.indices.reversed() where boxes[i].y < -100 {
+            if let home = boxes[i].home {
+                pendingHomes.insert(home)
+                boxes.remove(at:i)
+                continue
+            }
+            var replacement = Box(x:170,y:100)
+            while boxes.contains(where:{ abs($0.x-replacement.x)<88 && abs($0.y-replacement.y)<88 }) {
+                replacement.y += 88
+            }
+            boxes[i] = replacement
+        }
     }
 
     func take(_ p: Player) {
         if p.carrying { drop(p); return }
         let nearby = boxes.filter { b in
             abs(b.x-Double(p.x))<106 && abs(b.y-p.y)<105 &&
-            !boxes.contains { $0.y>b.y && abs($0.x-b.x)<88 }
+            !boxes.contains { abs($0.y-(b.y+88)) < 0.001 && abs($0.x-b.x)<88 }
         }
         if let b = nearby.min(by: { abs($0.x-Double(p.x))<abs($1.x-Double(p.x)) }) {
             boxes.removeAll { $0 == b }
+            p.carriedHome = b.home
             p.carrying = true
+            sound(.lift)
         }
     }
 
@@ -319,7 +458,11 @@ final class Game {
     func tick() {
         guard !won else { return }
         frame += 1
-        if family == 1 { roll() }
+        if family == 1 && (index != 5 || !players.isEmpty) {
+            roll()
+            if index == 5 { smashCrates() }
+        }
+        for i in bats.indices { bats[i].fly(frame) }
         if family == 4 { combat() }
         for (i,t) in cracks where frame-t >= 210 { cracks[i] = nil }
         for id in players.keys.sorted() {
@@ -329,21 +472,25 @@ final class Game {
             if p.immunity > 0 { p.immunity -= 1 }
             if family == 4 {
                 if p.pressed & 8 != 0 {
+                    sound(.switchRole)
                     p.role = Player.Role(rawValue:(p.role.rawValue+1)%3) ?? .wing
                 }
                 if p.cooldown>0 { p.cooldown -= 1 }
-                if p.role == .gunner && (p.buttons | p.pressed) & 16 != 0 && p.cooldown == 0 {
+                if p.role == .gunner && (p.buttons | p.pressed) & 4 != 0 && p.cooldown == 0 {
                     shots.append(Shot(x:p.x+20*p.direction,y:Int(p.y)+24,dx:12*p.direction))
                     p.cooldown = 12
+                    sound(.fire)
                 }
             }
-            if p.pressed & 4 != 0 && p.grounded {
+            if p.pressed & 4 != 0 && p.grounded && p.role != .gunner {
+                sound(.jump)
                 p.velocity = family == 4 && p.role == .wing ? 18 : 13
                 p.grounded = false
             }
-            if family == 0 && p.pressed & 8 != 0 { take(p) }
+            if (family == 0 || index == 5) && p.pressed & 8 != 0 { take(p) }
             p.pressed = 0
             let limit = family == 0 && p.x < wall && p.y<Double(stage.ledges[1].top) ? wall-1 : stage.width-22
+            let oldX = p.x
             p.x = min(limit,max(22,p.x+p.speed))
             var floor = -1000.0
             if family == 1 && p.x<=padEnd+12 && p.y>=100 { floor = 100 }
@@ -369,26 +516,35 @@ final class Game {
             p.grounded = p.y<=floor
             if p.grounded { p.y = floor; p.velocity = 0 }
             if p.grounded, let i = landing, floor == stage.ledges[i].height(p.x) {
-                switch stage.ledges[i].kind {
+                let kind = stage.boostRow == i ? Ledge.Kind.spring : stage.ledges[i].kind
+                switch kind {
                 case .ice: if cracks[i] == nil { cracks[i] = frame }
-                case .spring: p.velocity = 20; p.grounded = false
+                case .spring: p.velocity = 20; p.grounded = false; sound(.spring)
                 case .normal: break
                 }
             }
+            if p.grounded && oldX != p.x { p.stridePhase += Double(abs(p.x-oldX))*0.115 }
+            else { p.stridePhase = 0 }
             if p.y < -50 { respawn(p); continue }
             if p.immunity == 0 {
                 let hitWheel = wheels.contains { abs(p.x-$0.x)<36 && abs(p.y+24-Double($0.y))<41 }
                 let hitMonster = monsters.contains { abs(p.x-$0.x)<38 && abs(p.y+24-Double($0.y))<42 }
-                if hitWheel || hitMonster { respawn(p); continue }
+                let hitBat = bats.contains { abs(Double(p.x)-$0.x)<30 && abs(p.y+24-$0.y)<35 }
+                if hitWheel || hitMonster || hitBat { respawn(p); continue }
             }
-            if family == 4 && p.role != .shield {
-                for x in beams where abs(p.x-x)<23 {
-                    p.x = p.speed < 0 ? x+23 : x-23
-                }
-            }
-            if abs(p.x-stage.goal)<=65 && p.y==stage.ledges.last!.height(p.x) { won = true }
         }
-        moveBoxes()
+        if family == 4 { lasers() }
+        for p in players.values {
+            if !won && abs(p.x-stage.goal)<=65 && p.y==stage.ledges.last!.height(p.x) {
+                won = true
+                sound(.win)
+            }
+        }
+        if family == 0 || index == 5 { moveBoxes() }
+        if index == 5 {
+            smashCrates()
+            restoreCrates()
+        }
     }
 }
 

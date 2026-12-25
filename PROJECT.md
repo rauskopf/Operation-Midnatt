@@ -37,7 +37,7 @@ Välj 1–9 med siffertangenterna och 10–15 med Skift + 1–6. Laget går vida
 | 4–6 | Klockverket | Hoppa över hålet vid starten. Kugghjulen rullar från toppen till hålet. Bara den som träffas återvänder till start. |
 | 7–9 | Islyktan | Isen med diamanter brister efter drygt en sekund och återbildas. |
 | 10–12 | Takfesten | Ta dig över hustaken med gula fjädrar. |
-| 13–15 | Pulsverket | Byt på marken eller i luften med uppåtpil, X eller Byt figur. Vinge hoppar högt, Sköld går genom laser och Skytt skjuter med F, RT eller Skjut. Håll inne för upprepade skott. Monster skickar den träffade till start. |
+| 13–15 | Pulsverket | Byt på marken eller i luften med uppåtpil, X eller Byt figur. Vinge hoppar högt, Sköld går genom laser och Skytt skjuter med hoppknappen och kan inte hoppa. Håll inne för upprepade skott. Monster skickar den träffade till start. |
 
 TeamCamera följer spelarnas gemensamma utbredning i spelvärlden. Tests/main.swift simulerar knapptryckningar på alla 15 banor och kontrollerar även kameran, omstart, is, laser, skott och kugghjul. Mobilvyn och spelkänslan behöver testas på fysiska enheter efter ändringarna.
 
@@ -49,3 +49,15 @@ TeamCamera följer spelarnas gemensamma utbredning i spelvärlden. Tests/main.sw
 - Islyktan har en stig, en grenad led från mitten och en bana med start till höger.
 - Takfesten har två spridda fjädrar, en dubbelstuds direkt efter start och en rad smala höghus.
 - Pulsverket börjar med en bevakad port, en lasersluss respektive ett högt hopp. Hoppa som Vinge, byt två gånger till Skytt och skjut under hoppet. Figurbyte ändrar inte den pågående hoppbanan.
+
+## Lådor, Spiralen och ljud
+
+Lådorna kan följa med till sista plattformen i Muren. Lådans mitt avgör om den har stöd. Om den faller ut ur banan kommer en ersättningslåda vid starten. På bana 5 måste spelarna förflytta sig i sidled och studsa från den gula rampen för att nå övre delen.
+
+M växlar Macens spelljud. Sources/Effects.swift använder åtta inbyggda macOS-ljud. Spelets tester kontrollerar ljudhändelser, lådornas placering, ersättning efter fall och vägen genom Spiralen. Ljudnivåerna behöver bedömas under spel.
+
+## Samspel och hinder
+
+På Dubbelverket (6) står fem flyttbara lådor utanför kugghjulens väg. Använd uppåtpil, X eller Ta / lägg för att bära, släppa och kasta dem som på Muren. En träff förstör både hjulet och lådan. Lådan återkommer på sin ursprungsplats när den är ledig. Tester kontrollerar skyddade startplatser, återkomst och speglade steg. Takfesten (10–12) har två till fyra fladdermöss med varierande cirkelbanor. En träff skickar spelaren till start.
+
+I Pulsverket måste alla utom Sköld undvika laserstrålar. Hoppa som Sköld mitt i strålen så kan en annan spelare gå under. När Skytt är vald fungerar mellanslag, A och mobilens hoppknapp som avtryckare. Mobilknappen växlar automatiskt mellan Hoppa och Skjut för varje spelare.
