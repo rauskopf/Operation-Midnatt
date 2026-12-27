@@ -61,3 +61,13 @@ M växlar Macens spelljud. Sources/Effects.swift använder åtta inbyggda macOS-
 På Dubbelverket (6) står fem flyttbara lådor utanför kugghjulens väg. Använd uppåtpil, X eller Ta / lägg för att bära, släppa och kasta dem som på Muren. En träff förstör både hjulet och lådan. Lådan återkommer på sin ursprungsplats när den är ledig. Tester kontrollerar skyddade startplatser, återkomst och speglade steg. Takfesten (10–12) har två till fyra fladdermöss med varierande cirkelbanor. En träff skickar spelaren till start.
 
 I Pulsverket måste alla utom Sköld undvika laserstrålar. Hoppa som Sköld mitt i strålen så kan en annan spelare gå under. När Skytt är vald fungerar mellanslag, A och mobilens hoppknapp som avtryckare. Mobilknappen växlar automatiskt mellan Hoppa och Skjut för varje spelare.
+
+## Spelartorn
+
+Hoppa upp på en lagkamrat för att följa med när spelaren går, springer och hoppar. Flera spelare kan stå på varandra. Gå åt sidan eller hoppa för att lämna tornet. Om en spelare i mitten hoppar följer de som står ovanpå med.
+
+## Banornas kanter
+
+Startgolvet fortsätter bakåt till en markerad vägg. På Motvind ligger väggen till höger om starten och på Tvillingtopparna går det att gå åt båda håll. För att vinna måste någon stå på den gröna målknappen. Hoppar man över den kan man falla ner på andra sidan, där lägre plattformar kan fånga upp spelaren.
+
+Alla banor har golv vid båda ytterväggarna. På Muren, Takfesten och Pulsverket leder fasta trappsteg med pilar tillbaka till målplattformen. Hål mellan plattformar inne på banorna finns kvar.

@@ -21,6 +21,34 @@ struct Stage {
     let ledges:[Ledge]
     let goal:Int
     var start = 100
+    var leftEdge:Int { -380 }
+    var rightEdge:Int { width+380 }
+    var hasGoalWall: Bool {
+        ledges[0].downhill == 0 && ledges[0].right < width && ledges.last?.right == width
+    }
+    // Extend the outer floors without filling holes between platforms.
+    var sideFloors: [Ledge] {
+        let first = ledges[0]
+        if first.downhill != 0 {
+            return [Ledge(leftEdge,first.left-110,100),Ledge(first.right,rightEdge,Int(first.height(first.right)))]
+        }
+        let left = Ledge(leftEdge,first.left,100)
+        let right = Ledge(width,rightEdge,100)
+        guard hasGoalWall, let last = ledges.last else {
+            return [left,right]
+        }
+        // Keep a gap beside the goal so a missed jump can reach the lower floor.
+        // Each step is within the normal jump height and walking range.
+        let rise = last.top-100
+        let jumps = (rise+99)/100
+        var platforms = [left,right]
+        for i in 1..<jumps {
+            let x = width+84+(i-1)*52
+            platforms.append(Ledge(x,x+52,last.top-rise*i/jumps))
+        }
+        return platforms
+    }
+    static let goalRadius = 55
     var lasers:[Int] = []
     var boostRow:Int? = nil
     var crateSpots:[(Int,Int)] = []
@@ -32,19 +60,19 @@ struct Stage {
     }
     static let all:[Stage] = [
         Stage(name:"Muren I · Trappan",hint:"Bygg en trappa av lådor. Släpp i luften för att kasta.",width:1280,
-              ledges:[Ledge(0,1280,100),Ledge(886,1280,364)],goal:1165),
+              ledges:[Ledge(0,886,100),Ledge(886,1280,364)],goal:1210),
         Stage(name:"Muren II · Vakttornen",hint:"Flytta lådorna till den låga muren. Hoppa sedan mellan tornen.",width:1680,
               ledges:[Ledge(0,620,100),Ledge(620,880,288),Ledge(940,1110,378),
-                      Ledge(1180,1330,300),Ledge(1400,1680,390)],goal:1570),
+                      Ledge(1180,1330,300),Ledge(1400,1680,390)],goal:1610),
         Stage(name:"Muren III · Magasinet",hint:"Hämta lådor ur staplarna. Från murkrönet tar fjädern dig till taket.",width:2050,
               ledges:[Ledge(0,1080,100),Ledge(1080,1280,384),Ledge(1370,1540,320,.spring),
-                      Ledge(1590,1800,530),Ledge(1860,2050,620)],goal:1960),
-        clock("Klockverket I · Pendeln",1360,1220,[
+                      Ledge(1590,1800,530),Ledge(1860,2050,620)],goal:1980),
+        clock("Klockverket I · Pendeln",1360,1270,[
             (258,1360,-1),(1040,1340,-1),(350,1100,1),(90,390,1),(300,1060,-1),(990,1340,-1)]),
-        clock("Klockverket II · Spiralen",1460,250,[
+        clock("Klockverket II · Spiralen",1460,270,[
             (340,1460,-1),(990,1350,-1),(445,1060,1),(110,505,1),
             (350,1220,-1),(1140,1420,-1),(470,1190,1),(200,535,1)],boost:3),
-        clock("Klockverket III · Dubbelverket",1620,1430,[
+        clock("Klockverket III · Dubbelverket",1620,1460,[
             (420,1620,-1),(730,1290,-1),(1170,1590,-1),(530,1220,1),
             (60,620,1),(480,1350,-1),(1160,1610,-1),(240,1230,1),
             (80,410,1),(280,1530,-1)],
@@ -53,40 +81,40 @@ struct Stage {
               ledges:[Ledge(0,1100,100),Ledge(230,455,195,.ice),Ledge(520,730,290),
                       Ledge(790,1030,385,.ice),Ledge(540,740,480),Ledge(300,490,575,.ice),
                       Ledge(60,260,670),Ledge(320,530,765,.ice),Ledge(590,820,860),
-                      Ledge(850,1090,955,.ice),Ledge(530,800,1050)],goal:620),
+                      Ledge(850,1090,955,.ice),Ledge(530,800,1050)],goal:600),
         Stage(name:"Islyktan II · Tvillingtopparna",hint:"Välj vänster eller höger väg. Lederna möts vid toppen.",width:1100,
-              ledges:[Ledge(420,680,100),Ledge(210,360,195,.ice),Ledge(740,890,195),
+              ledges:[Ledge(0,1100,100),Ledge(210,360,195,.ice),Ledge(740,890,195),
                       Ledge(30,170,290),Ledge(930,1070,290,.ice),Ledge(220,380,385,.ice),
                       Ledge(720,880,385,.ice),Ledge(430,670,480),Ledge(255,395,575,.ice),
                       Ledge(705,845,575,.ice),Ledge(435,665,670,.ice),Ledge(255,395,765),
-                      Ledge(705,845,765),Ledge(440,660,860)],goal:550,start:550),
+                      Ledge(705,845,765),Ledge(480,620,860)],goal:550,start:550),
         Stage(name:"Islyktan III · Motvind",hint:"Börja åt vänster. Håll farten över de smala isflaken.",width:1260,
               ledges:[Ledge(1000,1260,100),Ledge(790,925,200,.ice),Ledge(590,720,300,.ice),
                       Ledge(395,525,390,.ice),Ledge(175,325,490),Ledge(25,135,590,.ice),
                       Ledge(185,325,690,.ice),Ledge(390,530,790),Ledge(590,745,885,.ice),
-                      Ledge(805,945,980,.ice),Ledge(1010,1240,1080)],goal:1140,start:1160),
+                      Ledge(805,945,980,.ice),Ledge(1010,1240,1080)],goal:1170,start:1160),
         Stage(name:"Takfesten I · Neon",hint:"Landa på gula fjädrar för ett extra lyft.",width:2660,
               ledges:[Ledge(0,380,100),Ledge(480,740,146),Ledge(820,975,120,.spring),
                       Ledge(1030,1440,320),Ledge(1550,1770,245),Ledge(1870,2040,200,.spring),
-                      Ledge(2080,2360,390),Ledge(2430,2660,455)],goal:2560),
+                      Ledge(2080,2360,390),Ledge(2430,2660,455)],goal:2590),
         Stage(name:"Takfesten II · Katapulten",hint:"Sikta mot nästa gula tak. Två fjädrar i rad!",width:2310,
               ledges:[Ledge(0,210,100),Ledge(275,420,100,.spring),Ledge(465,630,290,.spring),
                       Ledge(670,985,465),Ledge(1080,1320,375),Ledge(1420,1650,285),
-                      Ledge(1730,1900,245,.spring),Ledge(1960,2310,445)],goal:2200),
+                      Ledge(1730,1900,245,.spring),Ledge(1960,2310,445)],goal:2240),
         Stage(name:"Takfesten III · Skyskraporna",hint:"Ta höjd på de smala taken och hoppa långt över gränderna.",width:2800,
               ledges:[Ledge(0,240,100),Ledge(300,450,190),Ledge(520,690,280),Ledge(760,920,360),
                       Ledge(1020,1220,290),Ledge(1320,1540,205,.spring),Ledge(1580,1800,400),
                       Ledge(1880,2040,475),Ledge(2110,2260,550),Ledge(2340,2500,470),
-                      Ledge(2600,2800,500)],goal:2700),
+                      Ledge(2600,2800,500)],goal:2730),
         Stage(name:"Pulsverket I · Porten",hint:"↑ / X  Byt även i luften   ·   Vinge hoppar högt   ·   Sköld tål laser   ·   Skytt skjuter med hoppknappen",width:2060,
               ledges:[Ledge(0,410,100),Ledge(455,980,280),Ledge(1040,1340,350),
-                      Ledge(1400,2060,530)],goal:1950,lasers:[740,1680]),
+                      Ledge(1400,2060,530)],goal:1990,lasers:[740,1680]),
         Stage(name:"Pulsverket II · Laserslussen",hint:"Hoppa med Sköld i strålen så kan en lagkamrat gå under.",width:2390,
               ledges:[Ledge(0,760,100),Ledge(830,1240,175),Ledge(1310,1640,360),
-                      Ledge(1710,2390,430)],goal:2270,lasers:[230,1020,1960,2130]),
+                      Ledge(1710,2390,430)],goal:2320,lasers:[230,1020,1960,2130]),
         Stage(name:"Pulsverket III · Luftstriden",hint:"Hoppa med Vinge. Byt två gånger i luften och skjut med hoppknappen.",width:2580,
               ledges:[Ledge(0,235,100),Ledge(305,790,295),Ledge(865,1230,475),
-                      Ledge(1300,1840,385),Ledge(1910,2580,565)],goal:2470,lasers:[620,1520,2230])
+                      Ledge(1300,1840,385),Ledge(1910,2580,565)],goal:2510,lasers:[620,1520,2230])
     ]
 }
 struct Box: Equatable {
@@ -113,6 +141,8 @@ final class Player {
     }
     var grounded = true, carrying = false
     var carriedHome: Int?
+    var standingOn: Int?
+    var respawnFrame = -1
 
     func footPose(side:Double) -> (x:Double,y:Double,angle:Double) {
         let facing = Double(direction)
@@ -131,6 +161,7 @@ enum Cue: CaseIterable {
 final class Game {
     var sound: (Cue) -> Void = { _ in }
     private(set) var frame = 0
+    private(set) var roundID = 0
     private(set) var index = 0
     var stage: Stage { Stage.all[index] }
     private(set) var cracks = [Int:Int]()
@@ -139,6 +170,7 @@ final class Game {
     var variation:Int { index % 3 }
     var beams:[Int] { stage.lasers }
     var padEnd:Int { stage.ledges[0].left-110 }
+    private(set) var sideFloors = Stage.all[0].sideFloors
     var wall:Int { stage.ledges[1].left }
     // Evaluate shields only after every player has moved, regardless of join order.
     func beamBottom(_ x:Int) -> Double {
@@ -278,6 +310,7 @@ final class Game {
     func select(_ n:Int) {
         guard Stage.all.indices.contains(n) else { return }
         index = n
+        sideFloors = stage.sideFloors
         restart()
     }
     func advance() {
@@ -288,6 +321,8 @@ final class Game {
         p.y = 100
         p.velocity = 0
         p.grounded = true
+        p.standingOn = nil
+        p.respawnFrame = frame
         p.immunity = 75
         sound(.hit)
     }
@@ -305,6 +340,7 @@ final class Game {
     }
 
     func restart() {
+        roundID += 1
         won = false
         frame = 0
         cracks.removeAll()
@@ -354,10 +390,12 @@ final class Game {
         if let p = players.removeValue(forKey:id), p.carrying { drop(p) }
     }
 
-    // Only the approach to the first wall blocks horizontal movement.
+    // The rear face of the goal platform is solid below its top.
     private func boxX(from:Double, to:Double, bottom:Double) -> Double {
-        let edge = family == 0 && from < Double(wall) && bottom < Double(stage.ledges[1].top) ? wall-44 : stage.width-44
-        return min(Double(edge),max(44,to))
+        let edge = family == 0 && from < Double(wall) && bottom < Double(stage.ledges[1].top) ? wall-44 : stage.rightEdge-44
+        let rear = stage.hasGoalWall && from >= Double(stage.width) && bottom < Double(stage.ledges.last!.top)
+        let minimum = rear ? stage.width+44 : stage.leftEdge+44
+        return min(Double(edge),max(Double(minimum),to))
     }
 
     func drop(_ p: Player) {
@@ -409,7 +447,9 @@ final class Game {
             b.x = x
             // Gaps can be narrower than a crate. Its centre determines support.
             var floor = -Double.infinity
-            if index == 5 && x <= Double(padEnd) && b.y >= 100 { floor = 100 }
+            for l in sideFloors where x >= Double(l.left) && x <= Double(l.right) && b.y >= Double(l.top) {
+                floor = max(floor,Double(l.top))
+            }
             for l in stage.ledges where x >= Double(l.left) && x <= Double(l.right) {
                 let height = l.height(Int(x.rounded()))
                 // A sliding crate can move up a shallow slope without falling through.
@@ -470,7 +510,11 @@ final class Game {
         for i in bats.indices { bats[i].fly(frame) }
         if family == 4 { combat() }
         for (i,t) in cracks where frame-t >= 210 { cracks[i] = nil }
-        for id in players.keys.sorted() {
+        // Resolve the base first. Each rider inherits the actual displacement
+        // of the player below, including movement inherited from lower floors.
+        let before = players.mapValues { (x:$0.x, y:$0.y) }
+        let order = before.keys.sorted { (before[$0]!.y,$0) < (before[$1]!.y,$1) }
+        for id in order {
             guard let p = players[id] else { continue }
             let dx = p.dx
             if dx != 0 { p.direction = dx }
@@ -488,20 +532,33 @@ final class Game {
                 }
             }
             if p.pressed & 4 != 0 && p.grounded && p.role != .gunner {
+                p.standingOn = nil
                 sound(.jump)
                 p.velocity = family == 4 && p.role == .wing ? 18 : 13
                 p.grounded = false
             }
             if (family == 0 || index == 5) && p.pressed & 8 != 0 { take(p) }
             p.pressed = 0
-            let limit = family == 0 && p.x < wall && p.y<Double(stage.ledges[1].top) ? wall-1 : stage.width-22
+            let limit = family == 0 && p.x < wall && p.y<Double(stage.ledges[1].top) ? wall-1 : stage.rightEdge-22
             let oldX = p.x
-            p.x = min(limit,max(22,p.x+p.speed))
+            var ride: Int?
+            var shift = 0
+            if let base = p.standingOn, let q = players[base], let old = before[base],
+               abs(old.x-p.x)<28 && abs(old.y+49-p.y)<0.001 && q.respawnFrame != frame {
+                ride = base
+                shift = q.x-old.x
+            }
+            p.standingOn = nil
+            let behindGoal = stage.hasGoalWall && oldX >= stage.width && p.y < Double(stage.ledges.last!.top)
+            let minimum = behindGoal ? stage.width+19 : stage.leftEdge+22
+            p.x = min(limit,max(minimum,p.x+shift+p.speed))
             var floor = -1000.0
-            if family == 1 && p.x<=padEnd+12 && p.y>=100 { floor = 100 }
+            for l in sideFloors where l.left <= p.x && p.x <= l.right && p.y >= Double(l.top) {
+                floor = max(floor,Double(l.top))
+            }
             var landing: Int?
             for (i,l) in stage.ledges.enumerated() where !missing(i) {
-                let margin = family == 0 ? 0 : 12
+                let margin = family == 0 || i == stage.ledges.count-1 ? 0 : 12
                 let surface = l.height(p.x)
                 let step = p.grounded && l.downhill != 0 ? 0.5 : 0
                 if p.x >= l.left-margin && p.x <= l.right+margin &&
@@ -513,22 +570,36 @@ final class Game {
             for b in boxes where abs(b.x-Double(p.x))<58 && p.y>=b.y+88 {
                 floor = max(floor,b.y+88)
             }
-            for q in players.values where q !== p && q.grounded && abs(q.x-p.x)<28 && p.y>=q.y+49 {
-                floor = max(floor,q.y+49)
-            }
             p.velocity -= 0.68
-            p.y += p.velocity
+            var nextY = p.y+p.velocity
+            if let base = ride, let q = players[base], abs(q.x-p.x)<28 {
+                nextY = q.y+49
+                if nextY >= floor {
+                    floor = nextY
+                    p.standingOn = base
+                }
+            }
+            if p.velocity <= 0 {
+                for base in order {
+                    guard let old = before[base], old.y+49 <= p.y+0.001,
+                          let q = players[base], q.grounded, q.respawnFrame != frame, abs(q.x-p.x)<28,
+                          q.y+49 > floor, nextY <= q.y+49 else { continue }
+                    floor = q.y+49
+                    p.standingOn = base
+                }
+            }
+            p.y = nextY
             p.grounded = p.y<=floor
             if p.grounded { p.y = floor; p.velocity = 0 }
             if p.grounded, let i = landing, floor == stage.ledges[i].height(p.x) {
                 let kind = stage.boostRow == i ? Ledge.Kind.spring : stage.ledges[i].kind
                 switch kind {
                 case .ice: if cracks[i] == nil { cracks[i] = frame }
-                case .spring: p.velocity = 20; p.grounded = false; sound(.spring)
+                case .spring: p.standingOn = nil; p.velocity = 20; p.grounded = false; sound(.spring)
                 case .normal: break
                 }
             }
-            if p.grounded && oldX != p.x { p.stridePhase += Double(abs(p.x-oldX))*0.115 }
+            if p.grounded && p.dx != 0 && oldX+shift != p.x { p.stridePhase += Double(abs(p.x-oldX-shift))*0.115 }
             else { p.stridePhase = 0 }
             if p.y < -50 { respawn(p); continue }
             if p.immunity == 0 {
@@ -540,7 +611,7 @@ final class Game {
         }
         if family == 4 { lasers() }
         for p in players.values {
-            if !won && abs(p.x-stage.goal)<=65 && p.y==stage.ledges.last!.height(p.x) {
+            if !won && p.grounded && abs(p.x-stage.goal)<=Stage.goalRadius && p.y==stage.ledges.last!.height(p.x) {
                 won = true
                 sound(.win)
             }
@@ -556,7 +627,12 @@ final class Game {
 // Camera coordinates are in world points. Clamp after smoothing to keep late joiners visible.
 struct TeamCamera {
     var x = 640.0, y = 360.0, scale = 1.0
+    private var roundID = -1
     mutating func follow(_ game:Game) {
+        if roundID != game.roundID {
+            self = TeamCamera()
+            roundID = game.roundID
+        }
         var left = Double.infinity, right = -Double.infinity
         var low = Double.infinity, high = -Double.infinity
         for p in game.players.values {
@@ -569,6 +645,8 @@ struct TeamCamera {
         let target = min(1,1280/(right-left),460/(high-low))
         scale = min(target,scale+(target-scale)*0.065)
         let half = 640/scale
+        // Frame the original course. Only the player visibility bounds below
+        // can pull the view beyond it, keeping 85 points beside the outer rider.
         let center = max(half,min(Double(game.stage.width)-half,(left+right)/2))
         x = max(right-half,min(left+half,x+(center-x)*0.11))
         let vertical = max(360/scale,(low+high)/2+80/scale)

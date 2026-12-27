@@ -427,3 +427,190 @@ for _ in 0..<55 {
 precondition(angles.contains { $0 > 0.5 } && angles.contains { $0 < -0.5 })
 precondition(wing.grounded && wing.wingAngle == 0)
 print("Vingslag och landning OK")
+
+// Build with real jump inputs, including a third player jumping from the middle.
+for ids in [[3,0,-1],[-1,0,3]] {
+    let tower = Game()
+    let (a,b,c) = (ids[0],ids[1],ids[2])
+    func press(_ id:Int,_ buttons:Int,_ frames:Int = 1) {
+        tower.control(id,buttons)
+        for _ in 0..<frames { tower.tick() }
+    }
+    press(a,0)
+    press(b,4,40)
+    press(c,4,40)
+    press(c,0)
+    press(c,4,40)
+    press(c,0)
+    press(b,0)
+    let base = tower.players[a]!, mid = tower.players[b]!, top = tower.players[c]!
+    func together() {
+        precondition(mid.standingOn == a && top.standingOn == b)
+        precondition(mid.x == base.x && top.x == mid.x)
+        precondition(mid.y == base.y+49 && top.y == mid.y+49)
+        precondition(top.stridePhase == 0 && mid.stridePhase == 0)
+    }
+    together()
+    press(a,2,5)
+    together()
+    precondition(top.x == 120)
+    press(a,0)
+    press(a,2,3)
+    together()
+    precondition(top.x == 141)
+    press(a,4)
+    for _ in 0..<42 { together(); tower.tick() }
+    precondition(base.grounded && base.y == 100)
+    press(a,1,6)
+    together()
+    press(b,4)
+    precondition(mid.standingOn == nil && top.standingOn == b && top.y == mid.y+49)
+    tower.leave(b)
+    tower.tick()
+    precondition(top.standingOn == nil && !top.grounded)
+}
+print("Spelartorn med gång, sprint, hopp och avhopp OK")
+let pair = Game()
+pair.control(1,0)
+pair.control(2,4)
+for _ in 0..<40 { pair.tick() }
+pair.control(2,2)
+for _ in 0..<8 { pair.tick() }
+precondition(pair.players[2]!.standingOn == nil && pair.players[2]!.y < 149)
+pair.select(13)
+let lower = pair.players[1]!, upper = pair.players[2]!
+lower.x = 195
+upper.x = 181
+upper.y = 149
+pair.tick()
+precondition(upper.standingOn == 1)
+pair.control(1,2)
+for _ in 0..<4 { pair.tick() }
+precondition(lower.x == 100 && upper.x == 197)
+pair.tick()
+precondition(upper.x == 197 && upper.standingOn == nil)
+print("Gå av tornet och stanna kvar vid laserträff OK")
+
+// Test both ends of each course independently of random enemies.
+for index in Stage.all.indices {
+    let course = Game()
+    course.select(index)
+    let stage = course.stage
+    let retreat = stage.start > stage.width/2 ? 2 : 1
+    course.control(0,retreat)
+    let p = course.players[0]!
+    for _ in 0..<260 { course.tick() }
+    let boundary = retreat == 1 ? stage.leftEdge+22 : stage.rightEdge-22
+    precondition(p.x == boundary && p.grounded && p.y == 100)
+    precondition(abs(p.x-stage.start)>400)
+
+    let last = stage.ledges.last!
+    let direction = stage.goal-last.left < last.right-stage.goal ? -1 : 1
+    let movement = direction == 1 ? 2 : 1
+    for jump in [true,false] {
+        course.restart()
+        let rider = course.players[0]!
+        rider.immunity = 100
+        rider.x = stage.goal-direction*62
+        rider.y = last.height(rider.x)
+        course.control(0,movement | (jump ? 4 : 0))
+        for _ in 0..<70 {
+            course.tick()
+            if course.won || rider.y < Double(last.top) { break }
+        }
+        precondition(course.won != jump)
+        if jump {
+            precondition(direction*(rider.x-stage.goal)>70)
+            precondition(rider.y < Double(last.top) && !rider.grounded)
+        }
+    }
+}
+print("Startväggar, målgång och hopp förbi mål på alla banor OK")
+
+for index in Stage.all.indices {
+    let course = Game()
+    course.select(index)
+    var camera = TeamCamera()
+    course.control(0,0)
+    for _ in 0..<90 { course.tick(); camera.follow(course) }
+    precondition(camera.x == 640 && camera.scale == 1)
+    let p = course.players[0]!
+    let reverse = course.stage.start > course.stage.width/2 ? 2 : 1
+    course.control(0,reverse)
+    for _ in 0..<250 { course.tick(); camera.follow(course) }
+    precondition(reverse == 1 ? camera.x < 640 : camera.x > 640)
+    precondition(abs(Double(p.x)-camera.x) <= 555.001)
+    course.restart()
+    camera.follow(course)
+    precondition(camera.x == 640 && camera.scale == 1)
+}
+print("Startutsnitt, bakåtrörelse och omstart på alla banor OK")
+
+for index in Stage.all.indices {
+    let course = Game()
+    course.select(index)
+    for direction in [-1,1] {
+        course.restart()
+        course.control(0,direction < 0 ? 1:2)
+        let p = course.players[0]!
+        let edge = direction < 0 ? course.stage.leftEdge+22 : course.stage.rightEdge-22
+        p.x = edge-direction*25
+        p.y = 230
+        p.grounded = false
+        for _ in 0..<45 { course.tick() }
+        let ground = direction == 1 && course.family == 1 ? 119.0 : 100.0
+        precondition(p.x == edge && p.y == ground && p.grounded)
+    }
+    let steps = course.sideFloors.filter { course.stage.hasGoalWall && $0.top > 100 }
+    if !steps.isEmpty {
+        let p = course.players[0]!
+        func goLeft(_ target:Int, jump:Bool) {
+            for frame in 0..<100 {
+                course.control(0,(p.x > target ? 1:0) | (frame == 0 && jump ? 4:0))
+                course.tick()
+                if p.x <= target && p.grounded { break }
+            }
+        }
+        goLeft(steps.last!.right+20,jump:false)
+        for step in steps.reversed() {
+            goLeft(step.left+8,jump:true)
+            precondition(p.y == Double(step.top))
+        }
+        goLeft(course.stage.width-2,jump:true)
+        precondition(p.y == Double(course.stage.ledges.last!.top))
+        goLeft(course.stage.goal,jump:false)
+        precondition(course.won)
+    }
+}
+print("Sidogolv, väggar och returtrappor OK")
+
+// Cross the entire base of Tvillingtopparna in both directions.
+let twins = Game()
+twins.select(7)
+for b in [1,2] {
+    twins.control(0,b)
+    let p = twins.players[0]!
+    for _ in 0..<500 {
+        twins.tick()
+        precondition(p.grounded && p.y == 100 && p.respawnFrame == -1)
+    }
+    precondition(p.x == (b == 1 ? twins.stage.leftEdge+22 : twins.stage.rightEdge-22))
+}
+for index in Stage.all.indices {
+    let course = Game()
+    course.select(index)
+    course.control(0,1)
+    let p = course.players[0]!
+    p.x = course.stage.rightEdge-22
+    p.y = course.family == 1 ? 119 : 100
+    for _ in 0..<110 {
+        course.tick()
+        precondition(p.grounded && p.y >= 100 && p.respawnFrame == -1)
+    }
+    if course.stage.hasGoalWall {
+        precondition(p.x == course.stage.width+19 && p.y == 100)
+    } else {
+        precondition(p.x < course.stage.width)
+    }
+}
+print("Obrutet golv på bana 8 och alla högerskarvar OK")

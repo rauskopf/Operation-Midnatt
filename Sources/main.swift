@@ -350,9 +350,22 @@ final class Level: SKScene {
             if l.kind == .spring { label(n,"⇧  ⇧  ⇧",w/2,-49,28,.yellow) }
             if l.kind == .ice { label(n,"◇   ◇   ◇",w/2,-22,16,night) }
         }
+        for l in g.sideFloors {
+            let width = l.right-l.left
+            let isStep = g.stage.hasGoalWall && l.top > 100
+            let depth = isStep ? 24 : (family == 1 || family == 2 ? 24 : l.top+40)
+            rect(terrain,l.left,l.top-depth,width,depth,stone)
+            rect(terrain,l.left,l.top-6,width,6,current == 0 ? .white : accent)
+            if isStep {
+                label(terrain,"↖",l.left+width/2,l.top-22,18,mint)
+            }
+        }
+        for edge in [g.stage.leftEdge,g.stage.rightEdge] {
+            let x = edge == g.stage.leftEdge ? edge-22 : edge
+            rect(terrain,x,-120,22,1900,stone)
+            for y in stride(from:0,to:1780,by:48) { rect(terrain,x+3,y,16,24,accent) }
+        }
         if family == 1 {
-            rect(terrain,0,76,g.padEnd,24,stone)
-            rect(terrain,0,94,g.padEnd,6,accent)
             rect(terrain,g.padEnd,0,110,100,night)
             label(terrain,"↓",g.padEnd+55,60,24,.orange)
         }
@@ -374,7 +387,7 @@ final class Level: SKScene {
             }
         }
         let goal = g.stage.goal, last = g.stage.ledges.last!
-        rect(ledges.last!,goal-last.left-65,0,130,12,mint)
+        rect(ledges.last!,goal-last.left-Stage.goalRadius,0,2*Stage.goalRadius,12,mint)
         label(terrain,"MÅL ↓",goal,Int(last.height(goal))+34,22,mint)
     }
 
