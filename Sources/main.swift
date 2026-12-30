@@ -8,6 +8,7 @@ final class GameView: SKView {
     private let effects = Effects()
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        game.onShatter = { [weak self] box in (self?.scene as? Level)?.shatter(box) }
         game.sound = { [weak self] cue in self?.effects.play(cue) }
     }
     func restart() {
@@ -22,7 +23,6 @@ final class GameView: SKView {
         (scene as? Level)?.mobile?.setWon(false)
     }
     var nextHeld = Set<ObjectIdentifier>()
-    let keys: [UInt16:Int] = [123:1,124:2,126:8,49:4]
     var held = 0
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with e:NSEvent) {
@@ -34,18 +34,19 @@ final class GameView: SKView {
             level.showCode()
         }
         if e.keyCode == 36 { advance(); return }
-        if let n = Int(e.characters(byApplyingModifiers:[]) ?? ""), (1...Stage.all.count).contains(n) {
+        if let n = Int(e.characters(byApplyingModifiers:[]) ?? ""), (0...9).contains(n) {
             held = 0
-            let number = n + (e.modifierFlags.contains(.shift) ? 9 : 0)
+            let shift = e.modifierFlags.contains(.shift)
+            let number = n == 0 ? (shift ? 20 : 19) : n + (shift ? 9 : 0)
             game.select(number-1)
             return
         }
         if e.keyCode == 15 { restart() }
         if e.keyCode == 53 { game.leave(0); held = 0 }
-        if let bit = keys[e.keyCode] { held |= bit; game.control(0,held) }
+        if let bit = game.keyboardBit(e.keyCode) { held |= bit; game.control(0,held) }
     }
     override func keyUp(with e:NSEvent) {
-        if let bit = keys[e.keyCode] {
+        if let bit = game.keyboardBit(e.keyCode) {
             held &= ~bit
             if game.players[0] != nil { game.control(0,held) }
         }
@@ -75,6 +76,7 @@ final class GameView: SKView {
             if c.leftThumbstick.xAxis.value < -0.35 || c.dpad.left.isPressed { b |= 1 }
             if c.leftThumbstick.xAxis.value > 0.35 || c.dpad.right.isPressed { b |= 2 }
             if c.buttonA.isPressed { b |= 4 }
+            if c.dpad.down.isPressed { b |= 16 }
             if c.buttonX.isPressed { b |= 8 }
             game.control(id,b)
         }
@@ -183,7 +185,7 @@ final class Level: SKScene {
     private var cameraState = TeamCamera()
     private var current = -1
     private var ledges = [SKNode]()
-    private var family:Int { current / 3 }
+    private var family:Int { current / 4 }
     private var laserNodes = [Int:SKNode]()
     private var batNodes = [SKNode]()
     private func showBats(_ game:Game) {
@@ -210,6 +212,7 @@ final class Level: SKScene {
         }
         for (i,bat) in game.bats.enumerated() {
             let n = batNodes[i]
+            n.alpha = CGFloat(bat.timer.opacity(game.frame))
             n.position = CGPoint(x:bat.x,y:bat.y)
             let flap = CGFloat(sin(Double(game.frame)*0.36+bat.phase))*0.66
             n.children[0].zRotation = -flap
@@ -233,11 +236,43 @@ final class Level: SKScene {
         }
     }
 
+    func shatter(_ box:Box) {
+        let cloud = SKNode()
+        cloud.position = CGPoint(x:box.x,y:box.y+44)
+        cloud.zPosition = 4
+        terrain.addChild(cloud)
+        let colors: [NSColor] = [.brown,.orange,.systemYellow]
+        for i in 0..<36 {
+            let x = CGFloat(i%6)*14-35
+            let y = CGFloat(i/6)*14-35
+            let size = CGFloat.random(in:5...14)
+            let chip = SKSpriteNode(color:colors[i%3],size:CGSize(width:size,height:size))
+            chip.position = CGPoint(x:x,y:y)
+            cloud.addChild(chip)
+            let vx = x*4 + CGFloat.random(in:-60...60)
+            let vy = CGFloat.random(in:65...245)
+            let duration = Double.random(in:0.32...0.59)
+            let spin = CGFloat.random(in:-10...10)
+            chip.run(.customAction(withDuration:duration) { node,t in
+                node.position = CGPoint(x:x+vx*t,y:y+vy*t-540*t*t)
+                node.zRotation = spin*t
+                let remaining = 1-t/CGFloat(duration)
+                node.setScale(remaining)
+                node.alpha = min(1,remaining*2)
+            })
+        }
+        cloud.run(.sequence([.wait(forDuration:0.6),.removeFromParent()]))
+    }
+
+    private var warnings = [SKNode]()
     private var wheelNodes = [SKNode]()
     private var monsterNodes = [SKNode]()
     private var boltNodes = [SKNode]()
     private func syncEnemies(_ g:Game) {
-        while wheelNodes.count > g.wheels.count { wheelNodes.removeLast().removeFromParent() }
+        while wheelNodes.count > g.wheels.count {
+            wheelNodes.removeLast().removeFromParent()
+            warnings.removeLast().removeFromParent()
+        }
         while wheelNodes.count < g.wheels.count {
             let wheel = SKNode()
             for j in 0..<4 {
@@ -250,8 +285,17 @@ final class Level: SKScene {
             rect(wheel,-4,-4,8,8,.yellow)
             terrain.addChild(wheel)
             wheelNodes.append(wheel)
+            let warning = SKNode()
+            label(warning,"↓",0,4,30,.orange)
+            terrain.addChild(warning)
+            warnings.append(warning)
         }
         for (i,w) in g.wheels.enumerated() {
+            warnings[i].isHidden = w.entry == 0
+            if w.entry > 0 {
+                warnings[i].position = CGPoint(x:w.x,y:Int(g.stage.ledges[w.row].height(w.x)))
+                warnings[i].alpha = w.entry%16 < 8 ? 1 : 0.4
+            }
             wheelNodes[i].position = CGPoint(x:w.x,y:w.y)
             wheelNodes[i].zRotation = CGFloat(w.spin) / -21
         }
@@ -269,6 +313,7 @@ final class Level: SKScene {
             monsterNodes.append(m)
         }
         for (i,m) in g.monsters.enumerated() {
+            monsterNodes[i].alpha = CGFloat(m.timer.opacity(g.frame))
             monsterNodes[i].position = CGPoint(x:m.x,y:m.y)
         }
         while boltNodes.count > g.shots.count { boltNodes.removeLast().removeFromParent() }
@@ -303,6 +348,48 @@ final class Level: SKScene {
 
     }
 
+    private var goalPlate = SKNode()
+    private var goalSign = SKNode()
+    private var boss = SKNode()
+    private var bossLife = [SKNode]()
+
+    private func buildBoss(_ accent:NSColor) {
+        boss = SKNode()
+        boss.zPosition = 2
+        terrain.addChild(boss)
+        bossLife.removeAll()
+        rect(boss,-53,-40,106,82,night)
+        rect(boss,-46,-46,92,94,accent)
+        rect(boss,-48,-20,96,46,night)
+        for side in [-1,1] {
+            let x = side*27
+            rect(boss,x-12,-54,24,12,night)
+            rect(boss,x-10,1,20,13,.systemRed)
+            rect(boss,x-4,4,8,7,.white)
+            rect(boss,x-7,-26,14,12,.white)
+            switch family {
+            case 0:
+                rect(boss,x-11,45,22,18,accent)
+                rect(boss,-10,45,20,18,accent)
+            case 1:
+                for y in [-32,0,32] { rect(boss,side*52-9,y-9,18,18,.orange) }
+            case 2:
+                for i in 0..<4 { rect(boss,x-12+i*3,45+i*8,24-i*6,8,.cyan) }
+            case 3:
+                for i in 0..<4 { rect(boss,side*(54+i*12)-6,i*12-18,12,45-i*6,.systemPurple) }
+            default:
+                rect(boss,x-4,45,8,20,.systemPink)
+                rect(boss,x-8,61,16,9,.white)
+            }
+        }
+        for i in 0..<5 {
+            let life = SKNode()
+            label(life,"♥",(i-2)*24,78,25,.systemPink)
+            boss.addChild(life)
+            bossLife.append(life)
+        }
+    }
+
     private func build(_ g:Game) {
         for f in figures.values { f.node.removeFromParent() }
         figures.removeAll()
@@ -314,11 +401,12 @@ final class Level: SKScene {
         laserNodes.removeAll()
         batNodes.removeAll()
         wheelNodes.removeAll()
+        warnings.removeAll()
         monsterNodes.removeAll()
         boltNodes.removeAll()
         let alternate:[[NSColor]] = [accents,[.systemTeal,.orange,.systemBlue,.systemYellow,.cyan],
                                        [.systemPink,.yellow,.systemPurple,.systemTeal,.systemOrange]]
-        let accent = alternate[g.variation][family]
+        let accent = g.isBoss ? accents[family] : alternate[g.variation][family]
         for (row,l) in g.stage.ledges.enumerated() {
             let n = SKNode()
             terrain.addChild(n)
@@ -369,7 +457,7 @@ final class Level: SKScene {
             rect(terrain,g.padEnd,0,110,100,night)
             label(terrain,"↓",g.padEnd+55,60,24,.orange)
         }
-        if family == 0 {
+        if family == 0 && !g.isBoss {
             let markers = current == 1 ? [(g.wall-50,100)] : [(g.wall-50,100),(g.wall-138,100),(g.wall-50,188)]
             for s in markers {
                 rect(terrain,s.0-43,s.1,86,86,mint.withAlphaComponent(0.24))
@@ -387,8 +475,13 @@ final class Level: SKScene {
             }
         }
         let goal = g.stage.goal, last = g.stage.ledges.last!
-        rect(ledges.last!,goal-last.left-Stage.goalRadius,0,2*Stage.goalRadius,12,mint)
-        label(terrain,"MÅL ↓",goal,Int(last.height(goal))+34,22,mint)
+        if g.isBoss { buildBoss(accent) }
+        goalPlate = SKNode()
+        goalSign = SKNode()
+        ledges.last!.addChild(goalPlate)
+        terrain.addChild(goalSign)
+        rect(goalPlate,goal-last.left-Stage.goalRadius,0,2*Stage.goalRadius,12,mint)
+        label(goalSign,"MÅL ↓",goal,Int(last.height(goal))+34,22,mint)
     }
 
     private func presentStage(_ g:Game) {
@@ -397,6 +490,14 @@ final class Level: SKScene {
         let s = cameraState.scale
         world.setScale(CGFloat(s))
         world.position = CGPoint(x:640-cameraState.x*s,y:360-cameraState.y*s)
+        goalPlate.isHidden = g.bossHearts > 0
+        goalSign.isHidden = goalPlate.isHidden
+        if g.isBoss {
+            boss.isHidden = g.bossHearts == 0
+            boss.position = CGPoint(x:g.bossX,y:g.bossY)
+            boss.alpha = g.frame-g.bossHitFrame < 10 ? 0.45 : 1
+            for (i,life) in bossLife.enumerated() { life.alpha = i < g.bossHearts ? 1 : 0.2 }
+        }
         syncEnemies(g)
         showBats(g)
         for (x,beam) in laserNodes { beam.position = CGPoint(x:Double(x),y:g.beamBottom(x)) }
@@ -406,10 +507,30 @@ final class Level: SKScene {
     }
     private let crates = SKNode()
     private let status = SKNode()
+    private var heartNodes = [SKNode]()
+    private func showHearts(_ g:Game) {
+        while heartNodes.count > g.pickups.count { heartNodes.removeLast().removeFromParent() }
+        for (i,h) in g.pickups.enumerated() {
+            if i == heartNodes.count {
+                let n = SKNode()
+                n.zPosition = 3
+                let pixels = ["0110110","1111111","1111111","0111110","0011100","0001000"]
+                for (row,line) in pixels.enumerated() {
+                    for (col,c) in line.enumerated() where c == "1" {
+                        rect(n,4*col-14,8-row*4,4,4,row==1 && col==1 ? .white : .systemPink)
+                    }
+                }
+                n.run(.repeatForever(.sequence([.fadeAlpha(to:0.72,duration:0.4),.fadeIn(withDuration:0.4)])))
+                actors.addChild(n)
+                heartNodes.append(n)
+            }
+            heartNodes[i].position = CGPoint(x:h.x,y:h.y+4*sin(Double(g.frame)*0.08))
+        }
+    }
     private var crateNodes = [SKNode]()
     private var lastCount = -1
     private var lastWin = false
-    private var figures = [Int:(node:SKNode, direction:Int, carrying:Bool, role:Player.Role)]()
+    private var figures = [Int:(node:SKNode, direction:Int, carrying:Bool, role:Player.Role, hearts:Int)]()
 
     func crate(_ parent:SKNode,_ x:Int,_ y:Int,_ size:Int) {
         rect(parent,x-size/2,y,size,size,.systemOrange)
@@ -433,11 +554,12 @@ final class Level: SKScene {
             lastWin = game.won
             status.removeAllChildren()
             rect(status,240,650,1040,70,night)
-            label(status,"\(current+1) / 15    \(game.stage.name.uppercased())",640,685,22,mint)
+            label(status,"\(current+1) / \(Stage.all.count)    \(game.stage.name.uppercased())",640,685,22,mint)
             label(status,game.stage.hint,640,658,16)
             label(status,"Spelare  \(game.players.count)",1160,680,18,mint)
             rect(status,0,0,1280,35,night)
-            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa eller skjut   ·   ↑ / X  Aktion   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–6  Bana   ·   M  Ljud",640,12,15)
+            let action = family == 4 ? "↓ / X Byt   ↑ / styrkors ned Låda" : "↑ / X Ta eller lägg"
+            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa eller skjut   ·   \(action)   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–9 / 0 / ⇧0  Bana   ·   M  Ljud",640,12,14)
             if game.won {
                 let action = current == Stage.all.count-1 ? "Spela från början" : "Nästa bana"
                 rect(status,300,395,680,96,night)
@@ -452,6 +574,7 @@ final class Level: SKScene {
         panel.isHidden = game.won
         if game.won { celebrate(time) }
         else if fireworks.children.count > 0 { fireworks.removeAllChildren() }
+        showHearts(game)
         while crateNodes.count > game.boxes.count { crateNodes.removeLast().removeFromParent() }
         for (i,b) in game.boxes.enumerated() {
             if i == crateNodes.count {
@@ -466,9 +589,12 @@ final class Level: SKScene {
             figures.removeValue(forKey:id)?.node.removeFromParent()
         }
         for (id,p) in game.players {
-            if id < 0 { mobile?.setShooter(id,p.role == .gunner) }
+            if id < 0 {
+                mobile?.setShooter(id,p.role == .gunner)
+                mobile?.setHearts(id,p.hearts)
+            }
             let position = CGPoint(x:p.x,y:Int(p.y))
-            if let figure = figures[id], figure.direction == p.direction, figure.carrying == p.carrying, figure.role == p.role {
+            if let figure = figures[id], figure.direction == p.direction, figure.carrying == p.carrying, figure.role == p.role, figure.hearts == p.hearts {
                 animateFeet(figure.node,p)
                 animateWings(figure.node,p)
                 figure.node.position = position
@@ -478,8 +604,8 @@ final class Level: SKScene {
             let node = SKNode()
             node.position = position
             actors.addChild(node)
-            figures[id] = (node,p.direction,p.carrying,p.role)
-            let color:NSColor = [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
+            figures[id] = (node,p.direction,p.carrying,p.role,p.hearts)
+            let color:NSColor = p.ghost ? .white : [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
             rect(node,-16,0,12,12,color)
             rect(node,4,0,12,12,color)
             for case let foot as SKSpriteNode in node.children.prefix(2) {
@@ -510,10 +636,18 @@ final class Level: SKScene {
                     animateWings(node,p)
                 }
             }
+            if p.ghost {
+                for part in node.children { part.alpha = 0.53 }
+                rect(node,-12,54,24,3,mint)
+            }
             if p.carrying { crate(node,0,50,44) }
             let name = names[id].map { "\($0) · \(-id)" } ?? (id==0 ? "Mac":"P\(id)")
             let role = family == 4 ? [" · Vinge"," · Sköld"," · Skytt"][p.role.rawValue] : ""
-            label(node,name+role,0,(p.carrying ? 100:56),16)
+            let y = p.carrying ? 100 : 56
+            label(node,name+role+(p.ghost ? " · Spöke" : ""),0,y,16)
+            if !p.ghost {
+                for i in 0..<3 { label(node,i < p.hearts ? "♥":"♡",(i-1)*16,y+18,18,i < p.hearts ? .systemPink:.white) }
+            }
         }
 
     }

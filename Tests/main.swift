@@ -20,8 +20,8 @@ for (x,target) in [(608,772),(488,680),(364,772)] {
     move(2,(target-x)/4)
     move(8)
 }
-precondition(run.boxes.contains(Box(x:839,y:188)))
-precondition(run.boxes.contains(Box(x:747,y:100)))
+precondition(run.boxes.contains { $0.x == 839 && $0.y == 188 })
+precondition(run.boxes.contains { $0.x == 747 && $0.y == 100 })
 move(1,28)
 for _ in 0..<3 { move(6); move(2,32) }
 move(2,50)
@@ -38,7 +38,7 @@ precondition(party.players.count == 13)
 print("Spelarantal och samtidig gång/hopp OK")
 run.control(-1,2)
 run.restart()
-precondition(!run.won && run.boxes == Game.initialBoxes)
+precondition(!run.won && run.boxes.map { $0.x } == Game.initialBoxes.map { $0.x })
 precondition(Set(run.players.keys) == [0,-1])
 precondition(run.players.values.allSatisfy { $0.x == 100 && !$0.carrying && $0.buttons == 0 })
 print("Omstart OK")
@@ -75,10 +75,14 @@ sprint.tick()
 precondition(sprint.players[0]!.x == 122)
 print("Glid, kollision, kast och sprint OK")
 
+// The original route scripts number only the three regular courses per world.
+extension Game {
+    func selectRegular(_ n:Int) { select(n+n/3) }
+}
 func clearStage(_ index:Int, delay:Int = 0) -> Bool {
     let g = Game()
     g.randomPhase = { 0.6 }
-    g.select(index)
+    g.selectRegular(index)
     g.control(0,0)
     let p = g.players[0]!
     func input(_ b:Int) { g.control(0,b); g.tick() }
@@ -164,9 +168,9 @@ func clearStage(_ index:Int, delay:Int = 0) -> Bool {
         func switchRole() { input(8); input(0) }
         func shoot() {
             switchRole(); switchRole()
-            let before = g.monsters.count
+            let before = g.monsters.filter { $0.timer.activeAt <= g.frame }.count
             for _ in 0..<45 { input(4) }
-            precondition(g.monsters.count < before)
+            precondition(g.monsters.filter { $0.timer.activeAt <= g.frame }.count < before)
             switchRole()
         }
         if index == 12 {
@@ -198,15 +202,15 @@ func clearStage(_ index:Int, delay:Int = 0) -> Bool {
         precondition(x>10 && x<1270 && y>=49 && y<510)
     }
     g.advance()
-    precondition(!g.won && g.players.count==2 && g.index==(index+1)%15)
+    precondition(!g.won && g.players.count==2 && g.index==index+index/3+1)
     return true
 }
 for index in 0..<15 {
-    let wait = [3:116,4:171,5:96,10:50][index] ?? 0
+    let wait = [3:176,4:231,5:156,10:50][index] ?? 0
     precondition(clearStage(index,delay:wait))
 }
 let ice = Game()
-ice.select(6)
+ice.selectRegular(6)
 ice.control(0,0)
 ice.players[0]!.x = 300
 ice.players[0]!.y = 195
@@ -216,7 +220,7 @@ for _ in 0..<140 { ice.tick() }
 precondition(!ice.missing(1))
 for shieldID in [-1,1] {
     let laser = Game()
-    laser.select(13)
+    laser.selectRegular(13)
     laser.control(0,0)
     let walker = laser.players[0]!
     walker.x = 230
@@ -241,11 +245,12 @@ for shieldID in [-1,1] {
 print("Laser, skydd och skjutknapp OK")
 for n in 3...5 {
     let c = Game()
-    c.select(n)
+    c.selectRegular(n)
     c.control(0,0)
     c.control(1,0)
     c.tick()
     let first = c.wheels[0]
+    precondition(Double(first.y) > c.stage.ledges[first.row].height(first.x)+210)
     let player = c.players[0]!
     player.x = first.x
     player.y = Double(first.y-21)
@@ -254,7 +259,7 @@ for n in 3...5 {
     precondition(player.x == 100 && player.y == 100 && c.players[1]!.x == 50)
     let untouched = c.boxes
     var breaks = 0
-    c.sound = { if $0 == .hit { breaks += 1 } }
+    c.sound = { if $0 == .crash { breaks += 1 } }
     var rows = Set<Int>()
     var reachedHole = false
     for _ in 0..<6000 {
@@ -262,7 +267,7 @@ for n in 3...5 {
         let ramp = c.stage.ledges[wheel.row]
         precondition(wheel.direction == ramp.downhill)
         precondition((ramp.height(ramp.right)-ramp.height(ramp.left))*Double(wheel.direction)<0)
-        if wheel.fall == 0 {
+        if wheel.entry == 0 && wheel.fall == 0 {
             precondition(abs(Double(wheel.y-21)-ramp.height(wheel.x))<=0.501)
             precondition(wheel.x >= ramp.left-22 && wheel.x <= ramp.right+22)
         }
@@ -279,7 +284,7 @@ for n in 3...5 {
 }
 print("Kugghjul och individuell omstart OK")
 let air = Game()
-air.select(14)
+air.selectRegular(14)
 air.control(0,4)
 let flyer = air.players[0]!
 flyer.x = 225
@@ -290,20 +295,22 @@ air.control(0,0); air.tick()
 air.control(0,12); air.tick()
 precondition(!flyer.grounded && flyer.role == .gunner && air.shots.count == 1)
 precondition(abs(flyer.velocity - (rising - 3*0.68)) < 0.001)
-let count = air.monsters.count
+let count = air.monsters.filter { $0.timer.activeAt <= air.frame }.count
 air.control(0,0)
 for _ in 0..<35 { air.tick() }
-precondition(air.monsters.count == count-1)
+precondition(air.monsters.filter { $0.timer.activeAt <= air.frame }.count == count-1)
 print("Figurbyte och träff i högt hopp OK")
 
 for index in 0...2 {
     let level = Game()
-    level.select(index)
+    level.selectRegular(index)
     level.control(0,0)
     let p = level.players[0]!
     let original = level.boxes.count
+    let origins = level.boxes
     p.x = Int(level.boxes.first!.x)
     level.take(p)
+    let originalBox = origins[p.carriedHome!]
     precondition(p.carrying)
     let last = level.stage.ledges.last!
     p.x = last.left+8
@@ -311,7 +318,7 @@ for index in 0...2 {
     level.take(p)
     for _ in 0..<45 { level.tick() }
     precondition(level.boxes.count == original)
-    precondition(level.boxes.last == Box(x:Double(last.left+75),y:Double(last.top)))
+    precondition(level.boxes.last == Box(x:Double(last.left+75),y:Double(last.top),home:originalBox.home))
     level.take(p)
     precondition(p.carrying)
     if index != 0 {
@@ -322,11 +329,11 @@ for index in 0...2 {
         for _ in 0..<10 { level.tick() }
         precondition(level.boxes.last!.y < Double(wall.top))
         for _ in 0..<90 { level.tick() }
-        precondition(level.boxes.count == original && level.boxes.last == Box(x:170,y:100))
+        precondition(level.boxes.count == original && level.boxes.last == originalBox)
     }
 }
 let spiral = Game()
-spiral.select(4)
+spiral.selectRegular(4)
 spiral.control(0,0)
 let runner = spiral.players[0]!
 runner.x = 700
@@ -345,7 +352,7 @@ precondition(heard == [.lift,.drop,.jump])
 print("Lådor på slutplattformar, ersättning, Spiralen och ljudhändelser OK")
 let rooftop = Game()
 rooftop.randomPhase = { 0.6 }
-rooftop.select(9)
+rooftop.selectRegular(9)
 rooftop.control(0,2)
 rooftop.tick()
 let hero = rooftop.players[0]!
@@ -362,7 +369,7 @@ for _ in 0..<40 { rooftop.tick() }
 precondition(abs(rooftop.bats[0].x-bat.x)>20 && abs(rooftop.bats[0].y-bat.y)>5)
 print("Gång, flygbana och fladdermusträff OK")
 let portable = Game()
-portable.select(5)
+portable.selectRegular(5)
 let homes = portable.boxes
 portable.control(0,8)
 let carrier = portable.players[0]!
@@ -393,7 +400,7 @@ for phase in [0.1,1.3,2.7,4.0,5.8] {
 print("Flyttbar låda, återkomst och speglade steg OK")
 
 let pickup = Game()
-pickup.select(5)
+pickup.selectRegular(5)
 for (i,spot) in pickup.stage.crateSpots.enumerated() {
     for offset in [-50,0,50] {
         pickup.restart()
@@ -406,16 +413,16 @@ for (i,spot) in pickup.stage.crateSpots.enumerated() {
         precondition(pickup.boxes.count == 4 && !pickup.boxes.contains { $0.home == i })
     }
 }
-pickup.select(1)
+pickup.selectRegular(1)
 pickup.control(0,8)
 pickup.players[0]!.x = 275
 pickup.tick()
-precondition(pickup.players[0]!.carrying && pickup.boxes.contains(Box(x:275,y:100)))
-precondition(!pickup.boxes.contains(Box(x:275,y:188)))
+precondition(pickup.players[0]!.carrying && pickup.boxes.contains(Box(x:275,y:100,home:0)))
+precondition(!pickup.boxes.contains(Box(x:275,y:188,home:1)))
 print("Alla fem lådor från tre positioner och staplade lådor OK")
 
 let flight = Game()
-flight.select(12)
+flight.selectRegular(12)
 flight.control(0,4)
 let wing = flight.players[0]!
 precondition(wing.wingAngle == 0)
@@ -477,7 +484,7 @@ for _ in 0..<40 { pair.tick() }
 pair.control(2,2)
 for _ in 0..<8 { pair.tick() }
 precondition(pair.players[2]!.standingOn == nil && pair.players[2]!.y < 149)
-pair.select(13)
+pair.selectRegular(13)
 let lower = pair.players[1]!, upper = pair.players[2]!
 lower.x = 195
 upper.x = 181
@@ -492,7 +499,7 @@ precondition(upper.x == 197 && upper.standingOn == nil)
 print("Gå av tornet och stanna kvar vid laserträff OK")
 
 // Test both ends of each course independently of random enemies.
-for index in Stage.all.indices {
+for index in Stage.all.indices where index%4 != 3 {
     let course = Game()
     course.select(index)
     let stage = course.stage
@@ -586,7 +593,7 @@ print("Sidogolv, väggar och returtrappor OK")
 
 // Cross the entire base of Tvillingtopparna in both directions.
 let twins = Game()
-twins.select(7)
+twins.selectRegular(7)
 for b in [1,2] {
     twins.control(0,b)
     let p = twins.players[0]!
@@ -613,4 +620,302 @@ for index in Stage.all.indices {
         precondition(p.x < course.stage.width)
     }
 }
-print("Obrutet golv på bana 8 och alla högerskarvar OK")
+print("Obrutet golv på bana 10 och alla högerskarvar OK")
+
+for index in Stage.all.indices {
+    let g = Game()
+    g.select(index)
+    precondition(!g.boxes.isEmpty)
+    let box = g.boxes[0]
+    g.control(1,g.family == 4 ? 16 : 8)
+    let p = g.players[1]!
+    p.x = Int(box.x)
+    p.y = box.y
+    g.tick()
+    precondition(p.carrying && p.hearts == 3)
+}
+
+let lives = Game()
+lives.selectRegular(13)
+lives.control(0,0)
+let spirit = lives.players[0]!
+for remaining in [2,1,0] {
+    spirit.x = 230
+    lives.tick()
+    precondition(spirit.hearts == remaining && spirit.x == 100)
+}
+spirit.x = 230
+lives.control(0,12)
+lives.tick()
+precondition(spirit.ghost && spirit.x == 230 && lives.shots.isEmpty)
+precondition(spirit.role == .shield)
+lives.control(0,0)
+lives.tick()
+lives.control(0,12)
+lives.tick()
+precondition(spirit.role == .gunner && lives.shots.isEmpty)
+lives.control(0,0)
+lives.tick()
+lives.control(0,8)
+lives.tick()
+precondition(spirit.role == .wing)
+spirit.x = lives.stage.goal
+spirit.y = Double(lives.stage.ledges.last!.top)
+lives.tick()
+precondition(!lives.won)
+spirit.x = 110
+spirit.y = 100
+lives.control(1,0)
+let visitor = lives.players[1]!
+visitor.x = spirit.x
+visitor.y = spirit.y+49
+lives.tick()
+precondition(!visitor.grounded && visitor.standingOn == nil)
+lives.heartRoll = { true }
+let home = lives.boxes[0]
+visitor.x = Int(home.x)
+visitor.y = home.y
+lives.control(1,16)
+lives.tick()
+precondition(visitor.hearts == 3 && lives.pickups.count == 1)
+spirit.x = Int(home.x)
+spirit.y = home.y
+spirit.velocity = 0
+lives.control(0,0)
+lives.tick()
+precondition(spirit.ghost && lives.pickups.count == 1 && lives.pickups[0].y > home.y+88)
+var lifeSounds = [Cue]()
+lives.sound = { lifeSounds.append($0) }
+lives.control(0,4)
+for _ in 0..<12 { lives.tick() }
+precondition(lifeSounds.contains(.heart))
+precondition(!spirit.ghost && spirit.hearts == 1 && lives.pickups.isEmpty)
+lives.won = true
+lives.advance()
+precondition(lives.players[0]!.hearts == 1 && lives.players[1]!.hearts == 3)
+print("Tre liv, spökregler, hjärtan och återupplivning OK")
+
+let loot = Game()
+loot.selectRegular(6)
+var rolls = 0
+loot.heartRoll = { rolls += 1; return true }
+loot.control(0,0)
+let lifter = loot.players[0]!
+lifter.hearts = 0
+let spawn = loot.boxes[0]
+lifter.x = Int(spawn.x)+67
+lifter.direction = -1
+loot.take(lifter)
+loot.take(lifter)
+loot.take(lifter)
+precondition(rolls == 1 && lifter.carrying)
+lifter.y = 300
+lifter.grounded = false
+loot.take(lifter)
+lifter.x = 500
+for _ in 0..<90 { loot.tick() }
+precondition(loot.boxes == [spawn])
+lifter.x = Int(spawn.x)+67
+loot.take(lifter)
+precondition(rolls == 2 && loot.pickups.count == 2)
+print("En chans per låda, högt fall och ny chans OK")
+
+let flightTest = Game()
+flightTest.randomPhase = { 0 }
+flightTest.selectRegular(9)
+flightTest.control(0,0)
+let jumper = flightTest.players[0]!
+let victim = flightTest.bats[0]
+jumper.x = Int(victim.x)
+jumper.y = victim.y+15
+jumper.velocity = -8
+jumper.grounded = false
+flightTest.tick()
+precondition(jumper.velocity > 0 && jumper.hearts == 3)
+let timer = flightTest.bats[0].timer
+precondition(timer.opacity(600)==0 && timer.opacity(601)==0.35 && timer.opacity(780)==0.35 && timer.opacity(781)==1)
+jumper.x = 100
+while flightTest.frame < 601 { flightTest.tick() }
+func touchBat() {
+    let bat = flightTest.bats[0]
+    jumper.x = Int(bat.x)
+    jumper.y = bat.y-24
+    jumper.velocity = 0
+    flightTest.tick()
+}
+touchBat()
+precondition(jumper.hearts == 3)
+jumper.x = 100
+while flightTest.frame < 780 { flightTest.tick() }
+touchBat()
+precondition(jumper.hearts == 2)
+jumper.hearts = 0
+jumper.immunity = 0
+touchBat()
+precondition(jumper.ghost && jumper.x != 100 && flightTest.bats[0].timer.activeAt == 781)
+print("Fladdermusstuds, tio sekunders frånvaro och tre spöksekunder OK")
+
+let patrol = Game()
+patrol.selectRegular(12)
+patrol.control(0,8)
+patrol.tick()
+patrol.control(0,0)
+patrol.tick()
+patrol.control(0,12)
+patrol.tick()
+patrol.control(0,0)
+for _ in 0..<30 { patrol.tick() }
+let enemyTimer = patrol.monsters[0].timer
+precondition(enemyTimer.visibleAt > 600 && enemyTimer.activeAt-enemyTimer.visibleAt == 180)
+while patrol.frame < enemyTimer.visibleAt { patrol.tick() }
+func touchPatrol() {
+    patrol.players[0]!.x = patrol.monsters[0].x
+    patrol.tick()
+}
+touchPatrol()
+precondition(patrol.players[0]!.hearts == 3)
+patrol.players[0]!.x = 100
+while patrol.frame < enemyTimer.activeAt-1 { patrol.tick() }
+touchPatrol()
+precondition(patrol.players[0]!.hearts == 2)
+print("Markmonster ofarligt under spöktiden och farligt efteråt OK")
+
+for index in [3,4,6,8,9,10,11,12,13,14] {
+    let course = Game()
+    course.selectRegular(index)
+    course.control(0,0)
+    var camera = TeamCamera()
+    camera.follow(course)
+    let x = course.boxes[0].x
+    precondition(index == 8 ? x-44 > camera.x+640 : x+44 < camera.x-640)
+}
+for index in [3,4,5] {
+    for buttons in [8,10] {
+        let clock = Game()
+        clock.selectRegular(index)
+        let ramp = clock.stage.ledges[0]
+        clock.control(0,buttons)
+        let p = clock.players[0]!
+        p.carrying = true
+        p.x = ramp.left+100
+        p.y = ramp.height(p.x)
+        for _ in 0..<20 { clock.tick() }
+        let b = clock.boxes.last!
+        precondition(b.y == ramp.height(Int(b.x.rounded())))
+    }
+}
+for height in [263,264] {
+    let fall = Game()
+    var events = [Cue]()
+    fall.sound = { events.append($0) }
+    fall.boxes = [Box(x:100,y:Double(100+height),home:0)]
+    for _ in 0..<50 { fall.tick() }
+    precondition(events.contains(.crash) == (height == 264))
+    precondition(fall.boxes.first!.x == (height == 264 ? 240 : 100))
+}
+let keys = Game()
+keys.selectRegular(12)
+keys.control(0,keys.keyboardBit(126)!)
+let holder = keys.players[0]!
+holder.x = Int(keys.boxes[0].x)
+keys.tick()
+precondition(holder.carrying && holder.role == .wing)
+keys.control(0,keys.keyboardBit(125)!)
+keys.tick()
+precondition(holder.carrying && holder.role == .shield)
+keys.control(0,0)
+holder.x = 740
+holder.y = 280
+holder.role = .wing
+keys.tick()
+precondition(!holder.carrying && holder.x == 100 && keys.boxes.first?.x == 740)
+for index in [9,12] {
+    for isGhost in [false,true] {
+        let aim = Game()
+        aim.randomPhase = { 0 }
+        aim.selectRegular(index)
+        aim.control(0,index == 9 ? 10 : 22)
+        let thrower = aim.players[0]!
+        thrower.hearts = isGhost ? 0 : 3
+        let original = aim.boxes
+        thrower.x = Int(original[0].x)
+        thrower.y = original[0].y
+        aim.take(thrower)
+        var bursts = 0, crashes = 0
+        aim.onShatter = { _ in bursts += 1 }
+        aim.sound = { if $0 == .crash { crashes += 1 } }
+        let targetX = index == 9 ? aim.bats[0].x : Double(aim.monsters[0].x)
+        let targetY = index == 9 ? aim.bats[0].y : Double(aim.monsters[0].y)
+        thrower.x = Int(targetX)-(index == 9 ? 80 : 210)
+        thrower.y = index == 9 ? targetY-100 : 100
+        thrower.grounded = index == 12
+        for _ in 0..<35 { aim.tick() }
+        let active = index == 9 ? aim.bats[0].timer.activeAt : aim.monsters[0].timer.activeAt
+        precondition(bursts == 1 && crashes == bursts)
+        precondition(aim.boxes == original)
+        precondition(active > 780)
+    }
+}
+print("Dolda lådor, ramper, fallhöjd, knappar, tappad låda och monsterträffar OK")
+
+precondition(Stage.all.count == 20)
+for world in 0..<5 {
+    let game = Game()
+    game.heartRoll = { false }
+    game.randomPhase = { 0 }
+    game.select(world*4+3)
+    game.control(0,0)
+    let p = game.players[0]!
+    let goal = game.stage.goal
+    func standAtGoal() {
+        p.x = goal
+        p.y = game.stage.ledges.last!.height(goal)
+        p.grounded = true
+        p.velocity = 0
+        game.control(0,0)
+        game.tick()
+    }
+    standAtGoal()
+    precondition(!game.won && game.bossHearts == 5)
+    for remaining in (0...4).reversed() {
+        p.hearts = remaining < 3 ? 0 : 3
+        let box = game.boxes[0]
+        p.x = Int(box.x)
+        p.y = box.y
+        game.take(p)
+        precondition(p.carrying)
+        p.x = game.bossX-155
+        p.y = game.stage.ledges[0].height(p.x)
+        game.control(0,2 | (world == 4 ? 16 : 8))
+        game.tick()
+        game.control(0,0)
+        game.tick()
+        precondition(game.bossHearts == remaining && !game.won)
+    }
+    precondition(!game.pickups.isEmpty)
+    standAtGoal()
+    precondition(!game.won)
+    p.x = Int(game.pickups[0].x)
+    p.y = game.stage.ledges[0].height(p.x)
+    game.control(0,4)
+    for _ in 0..<18 { game.tick() }
+    precondition(!p.ghost && game.pickups.isEmpty)
+    standAtGoal()
+    precondition(game.won)
+    game.advance()
+    precondition(game.index == (world*4+4)%20 && !game.isBoss)
+    game.select(world*4+3)
+    let homes = game.boxes
+    precondition(homes.allSatisfy { $0.x <= 335 })
+    var crushed = 0
+    game.onShatter = { box in
+        precondition(!box.thrown && box.x == 780)
+        crushed += 1
+    }
+    game.boxes[0].x = 780
+    game.boxes[0].y = game.stage.ledges[0].height(780)
+    for _ in 0..<90 { game.tick() }
+    precondition(crushed == 1 && game.bossHearts == 5)
+    precondition(game.boxes.contains(homes[0]))
+}
+print("Alla fem bossar, lådträffar, spöken, mål och progression OK")

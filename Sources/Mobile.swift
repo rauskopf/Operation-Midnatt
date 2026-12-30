@@ -36,6 +36,13 @@ final class Mobile {
         peers[id]?.send(content:Data(text.utf8),contentContext:reply,isComplete:true,completion:.idempotent)
     }
 
+    private var lifeCounts = [Int:Int]()
+    func setHearts(_ id:Int, _ value:Int) {
+        guard joined.contains(id), lifeCounts[id] != value else { return }
+        lifeCounts[id] = value
+        send("hearts:\(value)",to:id)
+    }
+
     private var shooters = Set<Int>()
     func setShooter(_ id:Int, _ enabled:Bool) {
         guard joined.contains(id), shooters.contains(id) != enabled else { return }
@@ -112,6 +119,7 @@ final class Mobile {
     private func leave(_ id:Int) {
         peers.removeValue(forKey:id)?.cancel()
         shooters.remove(id)
+        lifeCounts[id] = nil
         joined.remove(id)
         last[id] = nil
         onLeave(id)
@@ -135,7 +143,7 @@ final class Mobile {
                 self.send("pong:\(stamp)",to:id)
             } else if value == "restart" {
                 if self.won { self.onRestart() }
-            } else if let b = Int(value), (0...15).contains(b) {
+            } else if let b = Int(value), (0...31).contains(b) {
                 self.onInput(id,nil,b)
             }
             self.read(id,first:false)

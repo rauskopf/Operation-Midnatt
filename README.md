@@ -1,6 +1,6 @@
 # Operation Midnatt
 
-Ett samarbetsspel för macOS med 15 banor i Swift och SpriteKit. Spela med tangentbord, handkontroll eller mobil. Det räcker att en spelare når målet.
+Ett samarbetsspel för macOS med 20 banor i Swift och SpriteKit. Spela med tangentbord, handkontroll eller mobil. Var fjärde bana har en boss. Träffa den med fem lådor för att få fram målknappen. Även spöken kan kasta lådor, men en levande spelare måste nå målet.
 
 ## Bygg och spela
 

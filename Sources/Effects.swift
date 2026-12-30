@@ -8,8 +8,11 @@ final class Effects {
 
     init() {
         let names: [Cue:String] = [.jump:"Pop", .lift:"Tink", .drop:"Funk",
-            .spring:"Bottle", .fire:"Morse", .hit:"Basso", .switchRole:"Ping", .win:"Glass"]
-        clips = names.compactMapValues { NSSound(named:NSSound.Name($0)) }
+            .spring:"Bottle", .fire:"Morse", .hit:"Basso", .switchRole:"Frog", .win:"Glass", .heart:"Ping"]
+        var sounds = names.compactMapValues { NSSound(named:NSSound.Name($0)) }
+        let crunch = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/empty trash.aif"
+        sounds[.crash] = NSSound(contentsOfFile:crunch,byReference:false) ?? NSSound(named:"Basso")
+        clips = sounds
     }
 
     func toggle() {
@@ -24,7 +27,7 @@ final class Effects {
               now - (last[cue] ?? 0) > 0.15 else { return }
         last[cue] = now
         if clip.isPlaying { clip.stop() }
-        clip.volume = cue == .win ? 0.45 : 0.22
+        clip.volume = [.win, .crash, .heart].contains(cue) ? 0.45 : 0.22
         clip.play()
     }
 }
