@@ -7,6 +7,16 @@ step(2,35)
 step(8)
 game.leave(0)
 precondition(game.boxes.count == 4 && game.players.isEmpty)
+var leaveHold = LeaveHold.idle
+precondition(!leaveHold.update(pressed:true,at:0))
+precondition(!leaveHold.update(pressed:false,at:2.9))
+precondition(!leaveHold.update(pressed:true,at:3))
+precondition(!leaveHold.update(pressed:true,at:5.99))
+precondition(leaveHold.update(pressed:true,at:6))
+precondition(!leaveHold.update(pressed:true,at:7))
+precondition(!leaveHold.update(pressed:false,at:8))
+precondition(!leaveHold.update(pressed:true,at:9))
+precondition(leaveHold.update(pressed:true,at:12))
 let run = Game()
 func move(_ b:Int, _ n:Int = 1) {
     run.control(0,b)
@@ -195,7 +205,7 @@ func clearStage(_ index:Int, delay:Int = 0) -> Bool {
     var camera = TeamCamera()
     camera.follow(g)
     g.control(-2,0)
-    camera.follow(g)
+    for _ in 0..<180 { camera.follow(g) }
     for player in g.players.values {
         let x = 640+(Double(player.x)-camera.x)*camera.scale
         let y = 360+(player.y-camera.y)*camera.scale
@@ -546,12 +556,50 @@ for index in Stage.all.indices {
     course.control(0,reverse)
     for _ in 0..<250 { course.tick(); camera.follow(course) }
     precondition(reverse == 1 ? camera.x < 640 : camera.x > 640)
-    precondition(abs(Double(p.x)-camera.x) <= 555.001)
+    precondition(abs(Double(p.x)-camera.x)*camera.scale <= 595,
+                 "Spelaren nära bildkanten på bana \(index+1): \(p.x), kamera \(camera.x)")
     course.restart()
     camera.follow(course)
     precondition(camera.x == 640 && camera.scale == 1)
 }
 print("Startutsnitt, bakåtrörelse och omstart på alla banor OK")
+
+let cameraGame = Game()
+cameraGame.select(12)
+cameraGame.control(0,0)
+cameraGame.control(1,0)
+let falling = cameraGame.players[1]!
+falling.x = 2300
+var teamCamera = TeamCamera()
+teamCamera.follow(cameraGame)
+precondition(teamCamera.scale > 0.95 && teamCamera.scale < 1)
+for _ in 0..<60 { teamCamera.follow(cameraGame) }
+let wide = teamCamera
+precondition(wide.scale < 0.6)
+falling.y = -51
+cameraGame.tick()
+precondition(falling.hearts == 2 && falling.x == cameraGame.stage.start)
+teamCamera.follow(cameraGame)
+precondition(teamCamera.scale > wide.scale && teamCamera.scale-wide.scale < 0.01)
+precondition(abs(teamCamera.x-wide.x) < 35)
+for _ in 0..<59 { teamCamera.follow(cameraGame) }
+precondition(teamCamera.scale < 0.75)
+for _ in 0..<600 { teamCamera.follow(cameraGame) }
+precondition(teamCamera.scale > 0.99)
+
+falling.x = 440
+let teammate = cameraGame.players[0]!
+teammate.x = 1120
+teammate.y = 320
+for _ in 0..<120 { teamCamera.follow(cameraGame) }
+let abovePit = teamCamera
+var withoutFall = abovePit
+falling.y = 0
+for _ in 0..<15 { teamCamera.follow(cameraGame) }
+falling.y = 100
+for _ in 0..<15 { withoutFall.follow(cameraGame) }
+precondition(teamCamera.y == withoutFall.y && teamCamera.scale == withoutFall.scale)
+print("Mjuk lagkamera vid dödsfall, långsam inzoomning och oförändrat utsnitt över hål OK")
 
 for index in Stage.all.indices {
     let course = Game()
@@ -703,21 +751,24 @@ loot.control(0,0)
 let lifter = loot.players[0]!
 lifter.hearts = 0
 let spawn = loot.boxes[0]
-lifter.x = Int(spawn.x)+67
+let lootHomes = Set(loot.boxes.compactMap(\.home))
+lifter.x = Int(spawn.x)
 lifter.direction = -1
 loot.take(lifter)
+lifter.x += 67
 loot.take(lifter)
+lifter.x = Int(spawn.x)
 loot.take(lifter)
-precondition(rolls == 1 && lifter.carrying)
+precondition(rolls == 1 && lifter.carriedHome == spawn.home)
 lifter.y = 300
 lifter.grounded = false
 loot.take(lifter)
 lifter.x = 500
 for _ in 0..<90 { loot.tick() }
-precondition(loot.boxes == [spawn])
-lifter.x = Int(spawn.x)+67
+precondition(loot.boxes.contains(spawn) && Set(loot.boxes.compactMap(\.home)) == lootHomes)
+lifter.x = Int(spawn.x)
 loot.take(lifter)
-precondition(rolls == 2 && loot.pickups.count == 2)
+precondition(lifter.carriedHome == spawn.home && rolls == 2 && loot.pickups.count == 2)
 print("En chans per låda, högt fall och ny chans OK")
 
 let flightTest = Game()
@@ -820,6 +871,7 @@ let holder = keys.players[0]!
 holder.x = Int(keys.boxes[0].x)
 keys.tick()
 precondition(holder.carrying && holder.role == .wing)
+let carriedHome = holder.carriedHome
 keys.control(0,keys.keyboardBit(125)!)
 keys.tick()
 precondition(holder.carrying && holder.role == .shield)
@@ -828,7 +880,7 @@ holder.x = 740
 holder.y = 280
 holder.role = .wing
 keys.tick()
-precondition(!holder.carrying && holder.x == 100 && keys.boxes.first?.x == 740)
+precondition(!holder.carrying && holder.x == 100 && keys.boxes.contains { $0.home == carriedHome && $0.x == 740 })
 for index in [9,12] {
     for isGhost in [false,true] {
         let aim = Game()
@@ -852,13 +904,30 @@ for index in [9,12] {
         for _ in 0..<35 { aim.tick() }
         let active = index == 9 ? aim.bats[0].timer.activeAt : aim.monsters[0].timer.activeAt
         precondition(bursts == 1 && crashes == bursts)
-        precondition(aim.boxes == original)
+        precondition(aim.boxes.count == original.count && original.allSatisfy { aim.boxes.contains($0) })
         precondition(active > 780)
     }
 }
 print("Dolda lådor, ramper, fallhöjd, knappar, tappad låda och monsterträffar OK")
 
 precondition(Stage.all.count == 20)
+for index in Stage.all.indices {
+    let course = Game()
+    course.select(index)
+    let homes = course.boxes
+    precondition(homes.count >= 3, "För få lådor på bana \(index+1)")
+    course.onShatter = { _ in preconditionFailure("En orörd låda förstördes på bana \(index+1)") }
+    course.control(0,0)
+    var sawBottomWheel = false
+    for _ in 0..<(course.family == 1 ? 4_000 : 120) {
+        course.tick()
+        precondition(course.boxes == homes, "En orörd låda flyttades på bana \(index+1), bildruta \(course.frame)")
+        if course.wheels.contains(where: { $0.row == 0 && $0.entry == 0 }) { sawBottomWheel = true }
+    }
+    precondition(course.family != 1 || sawBottomWheel)
+}
+print("Minst tre stabila lådplatser på alla banor, utanför kugghjulens väg OK")
+
 for world in 0..<5 {
     let game = Game()
     game.heartRoll = { false }

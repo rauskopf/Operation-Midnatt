@@ -1,0 +1,198 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000030 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000020 /* Game.swift */; };
+		A00000000000000000000031 /* Mobile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000021 /* Mobile.swift */; };
+		A00000000000000000000032 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000022 /* main.swift */; };
+		A00000000000000000000033 /* TVAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000023 /* TVAppDelegate.swift */; };
+		A00000000000000000000034 /* Effects.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000024 /* Effects.swift */; };
+		A00000000000000000000035 /* mobile.html in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000026 /* mobile.html */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A00000000000000000000020 /* Game.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
+		A00000000000000000000021 /* Mobile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mobile.swift; sourceTree = "<group>"; };
+		A00000000000000000000022 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		A00000000000000000000023 /* TVAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVAppDelegate.swift; sourceTree = "<group>"; };
+		A00000000000000000000024 /* Effects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Effects.swift; sourceTree = "<group>"; };
+		A00000000000000000000025 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A00000000000000000000026 /* mobile.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = mobile.html; sourceTree = "<group>"; };
+		A00000000000000000000027 /* Operation Midnatt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "Operation Midnatt.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000028 /* Build.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Build.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		A00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A0000000000000000000000D /* Sources */,
+				A0000000000000000000000E /* tvOS */,
+				A00000000000000000000026 /* mobile.html */,
+				A00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000027 /* Operation Midnatt.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A0000000000000000000000D /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000020 /* Game.swift */,
+				A00000000000000000000021 /* Mobile.swift */,
+				A00000000000000000000022 /* main.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A0000000000000000000000E /* tvOS */ = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000023 /* TVAppDelegate.swift */,
+				A00000000000000000000024 /* Effects.swift */,
+				A00000000000000000000025 /* Info.plist */,
+				A00000000000000000000028 /* Build.xcconfig */,
+			);
+			path = tvOS;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A00000000000000000000002 /* Operation Midnatt tvOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000008 /* Build configuration list for PBXNativeTarget "Operation Midnatt tvOS" */;
+			buildPhases = (
+				A00000000000000000000005 /* Sources */,
+				A00000000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Operation Midnatt tvOS";
+			productName = "Operation Midnatt";
+			productReference = A00000000000000000000027 /* Operation Midnatt.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+			};
+			buildConfigurationList = A00000000000000000000007 /* Build configuration list for PBXProject "Operation Midnatt" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = sv;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				sv,
+				Base,
+			);
+			mainGroup = A00000000000000000000003;
+			productRefGroup = A00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A00000000000000000000002 /* Operation Midnatt tvOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A00000000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000035 /* mobile.html in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A00000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000030 /* Game.swift in Sources */,
+				A00000000000000000000031 /* Mobile.swift in Sources */,
+				A00000000000000000000032 /* main.swift in Sources */,
+				A00000000000000000000033 /* TVAppDelegate.swift in Sources */,
+				A00000000000000000000034 /* Effects.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A00000000000000000000009 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A0000000000000000000000A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A0000000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000028 /* Build.xcconfig */;
+			buildSettings = {
+				DEVELOPMENT_TEAM = XZZ5U95XQM;
+			};
+			name = Debug;
+		};
+		A0000000000000000000000C /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A00000000000000000000028 /* Build.xcconfig */;
+			buildSettings = {
+				DEVELOPMENT_TEAM = XZZ5U95XQM;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A00000000000000000000007 /* Build configuration list for PBXProject "Operation Midnatt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000009 /* Debug */,
+				A0000000000000000000000A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A00000000000000000000008 /* Build configuration list for PBXNativeTarget "Operation Midnatt tvOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A0000000000000000000000B /* Debug */,
+				A0000000000000000000000C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}

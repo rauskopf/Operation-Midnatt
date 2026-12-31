@@ -2,11 +2,11 @@
 
 Dubbelklicka på Operation Midnatt.app för att spela. Efter kodändringar bygger och startar Starta.command appen. Bygg.command bygger enbart. Första bygget kan ta flera minuter med Command Line Tools.
 
-Gå med vänster och höger pil, hoppa med mellanslag och ta eller lägg med uppåtpil. På handkontroll används styrkors eller vänster spak, A och X. Esc eller B lämnar spelet. R startar om för alla.
+Gå med vänster och höger pil, hoppa med mellanslag och ta eller lägg med uppåtpil. På handkontroll används styrkors eller vänster spak, A och X. Tryck Esc eller håll in B i tre sekunder för att lämna spelomgången. R startar om för alla.
 
 På första banan bär du tre lådor till plusmarkeringarna. Plusen är bara riktmärken. Stå still för att lägga en låda framför dig eller ovanpå en annan. Släpp under gång för att låta lådan glida. Släpp i luften för att kasta uppåt, med en riktning för att kasta framåt. Dubbeltryck på vänster eller höger inom 0,25 sekunder och håll kvar för att springa. Hoppa upp på trappan och sedan på muren. En spelare på den gröna plattan räcker för vinst.
 
-Sources/Game.swift innehåller plattformsoberoende spelregler. Sources/main.swift innehåller Mac-fönstret, inmatningen och SpriteKit-scenen. tvOS ingår ännu inte i Swift-versionen.
+Sources/Game.swift innehåller plattformsoberoende spelregler. Sources/main.swift innehåller inmatningen, SpriteKit-scenen och Mac-fönstret. Xcode-målet för tvOS återanvänder scenen och spelreglerna med appstart och ljud i `tvOS/`. Se [README](README.md#installera-på-apple-tv) för installation och kontroller på Apple TV.
 
 ## Test
 
@@ -60,7 +60,7 @@ M växlar Macens spelljud. Sources/Effects.swift använder inbyggda macOS-ljud. 
 
 ## Samspel och hinder
 
-På Dubbelverket (7) står fem flyttbara lådor utanför kugghjulens väg. Använd uppåtpil, X eller Ta / lägg för att bära, släppa och kasta dem som på Muren. En träff förstör både hjulet och lådan. Lådan återkommer på sin ursprungsplats när den är ledig. Tester kontrollerar skyddade startplatser, återkomst och speglade steg. Takfesten (13–15) har två till fyra fladdermöss med varierande cirkelbanor. En träff skickar spelaren till start.
+Varje bana har minst tre lådor, och ingen låda har sin ursprungsplats i kugghjulens väg. Dubbelverket (7) har fem lådor. På Tidsätaren (8) finns lådorna på startsidan av hålet. Använd uppåtpil, X eller Ta / lägg för att bära, släppa och kasta dem som på Muren. En träff förstör både hjulet och lådan. Lådan återkommer på sin ursprungsplats när den är ledig. Takfesten (13–15) har två till fyra fladdermöss med varierande cirkelbanor. En träff skickar spelaren till start.
 
 I Pulsverket måste alla utom Sköld undvika laserstrålar. Hoppa som Sköld mitt i strålen så kan en annan spelare gå under. När Skytt är vald fungerar mellanslag, A och mobilens hoppknapp som avtryckare. Mobilknappen växlar automatiskt mellan Hoppa och Skjut för varje spelare.
 

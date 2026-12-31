@@ -1,0 +1,9 @@
+SDKROOT = appletvos
+SUPPORTED_PLATFORMS = appletvos appletvsimulator
+TARGETED_DEVICE_FAMILY = 3
+TVOS_DEPLOYMENT_TARGET = 15.0
+SWIFT_VERSION = 5.0
+CODE_SIGN_STYLE = Automatic
+PRODUCT_BUNDLE_IDENTIFIER = se.operationmidnatt.tv
+PRODUCT_NAME = Operation Midnatt
+INFOPLIST_FILE = tvOS/Info.plist
