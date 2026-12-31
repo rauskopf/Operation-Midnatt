@@ -171,6 +171,22 @@ enum Cue: CaseIterable {
     case jump, lift, drop, spring, fire, hit, switchRole, win, crash, heart
 }
 
+enum LeaveHold {
+    case idle, holding(since:TimeInterval), completed
+
+    mutating func update(pressed:Bool, at time:TimeInterval) -> Bool {
+        guard pressed else { self = .idle; return false }
+        switch self {
+        case .idle: self = .holding(since:time)
+        case .holding(let start) where time-start >= 3:
+            self = .completed
+            return true
+        default: break
+        }
+        return false
+    }
+}
+
 final class Game {
     var onShatter: (Box) -> Void = { _ in }
     var sound: (Cue) -> Void = { _ in }
@@ -456,19 +472,24 @@ final class Game {
                 monsters.append(Monster(x:right,y:l.top+22,left:left,right:right,speed: -2-variation))
             }
         }
+        func floorCrates(_ spots:[Int]) -> [Box] {
+            spots.map { Box(x:Double($0),y:100) }
+        }
+        let leftCrates = [stage.leftEdge+180,stage.leftEdge+80,stage.leftEdge+280]
         switch index {
+        case 7:
+            // All three homes are on the starting side of the pit, clear of the wheel path.
+            boxes = floorCrates([20,-90,-200])
         case _ where isBoss:
-            // Keep the start clear and place the clock crates on opposite sides of the pit.
-            let spots = family == 1 ? [20,335] : [20,180,290]
-            boxes = spots.map { Box(x:Double($0),y:stage.ledges[0].height($0)) }
+            boxes = floorCrates([20,180,290])
         case 0: boxes = Game.initialBoxes
         case 1: boxes = [Box(x:275,y:100),Box(x:275,y:188),Box(x:400,y:100)]
         case 2: boxes = [295,545,810].flatMap { x in [Box(x:Double(x),y:100),Box(x:Double(x),y:188)] }
         case 6:
             boxes = stage.crateSpots.map { row,x in Box(x:Double(x),y:stage.ledges[row].height(x)) }
-        case 9: boxes = [Box(x:Double(stage.start-86),y:100)]
-        case 10: boxes = [Box(x:Double(stage.rightEdge-180),y:100)]
-        default: boxes = [Box(x:Double(stage.leftEdge+180),y:100)]
+        case 9: boxes = floorCrates([stage.start-86,stage.start-186,stage.start+100])
+        case 10: boxes = floorCrates([stage.rightEdge-180,stage.rightEdge-280,stage.rightEdge-80])
+        default: boxes = floorCrates(leftCrates)
         }
         for i in boxes.indices { boxes[i].home = i }
         homeBoxes = boxes
@@ -788,32 +809,40 @@ final class Game {
     }
 }
 
-// Camera coordinates are in world points. Clamp after smoothing to keep late joiners visible.
+// Camera coordinates are in world points.
 struct TeamCamera {
     var x = 640.0, y = 360.0, scale = 1.0
     private var roundID = -1
-    mutating func follow(_ game:Game) {
+    mutating func follow(_ game:Game, deltaTime:TimeInterval = 1.0/60) {
         if roundID != game.roundID {
             self = TeamCamera()
             roundID = game.roundID
         }
-        var left = Double.infinity, right = -Double.infinity
-        var low = Double.infinity, high = -Double.infinity
-        for p in game.players.values {
-            left = min(left,Double(p.x)-85)
-            right = max(right,Double(p.x)+85)
-            low = min(low,p.y-55)
-            high = max(high,p.y+140)
+        func approach(_ current:Double, _ target:Double, over seconds:Double) -> Double {
+            current+(target-current)*(1-exp(-deltaTime/seconds))
         }
-        guard !game.players.isEmpty else { self = TeamCamera(); return }
-        let target = min(1,1280/(right-left),460/(high-low))
-        scale = min(target,scale+(target-scale)*0.065)
-        let half = 640/scale
-        // Frame the original course. Only the player visibility bounds below
-        // can pull the view beyond it, keeping 85 points beside the outer rider.
-        let center = max(half,min(Double(game.stage.width)-half,(left+right)/2))
-        x = max(right-half,min(left+half,x+(center-x)*0.11))
-        let vertical = max(360/scale,(low+high)/2+80/scale)
-        y = max(high-150/scale,min(low+310/scale,y+(vertical-y)*0.1))
+        var targetX = 640.0, targetY = 360.0, targetScale = 1.0
+        if !game.players.isEmpty {
+            var left = Double.infinity, right = -Double.infinity
+            var low = Double.infinity, high = -Double.infinity
+            let floor = Double(game.stage.ledges[0].top)
+            for p in game.players.values {
+                let height = max(floor,p.y)
+                left = min(left,Double(p.x)-85)
+                right = max(right,Double(p.x)+85)
+                low = min(low,height-55)
+                high = max(high,height+140)
+            }
+            targetScale = min(1,1280/(right-left),460/(high-low))
+            let half = 640/targetScale
+            let center = max(half,min(Double(game.stage.width)-half,(left+right)/2))
+            targetX = max(right-half,min(left+half,center))
+            let vertical = max(360/targetScale,(low+high)/2+80/targetScale)
+            targetY = max(high-150/targetScale,min(low+310/targetScale,vertical))
+        }
+        scale = approach(scale,targetScale,over:targetScale < scale ? 0.23 : 2.0)
+        // Ease the framed target rather than snapping to the bounds on respawn.
+        x = approach(x,targetX,over:0.32)
+        y = approach(y,targetY,over:0.32)
     }
 }

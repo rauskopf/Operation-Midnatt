@@ -1,4 +1,8 @@
+#if os(macOS)
 import Cocoa
+#elseif os(tvOS)
+import UIKit
+#endif
 import CoreImage
 import SpriteKit
 import GameController
@@ -6,10 +10,12 @@ import GameController
 final class GameView: SKView {
     let game = Game()
     private let effects = Effects()
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
+    func startGame() {
         game.onShatter = { [weak self] box in (self?.scene as? Level)?.shatter(box) }
         game.sound = { [weak self] cue in self?.effects.play(cue) }
+        let scene = Level(size:CGSize(width:1280,height:720))
+        scene.scaleMode = .aspectFit
+        presentScene(scene)
     }
     func restart() {
         held = 0
@@ -22,17 +28,16 @@ final class GameView: SKView {
         game.advance()
         (scene as? Level)?.mobile?.setWon(false)
     }
-    var nextHeld = Set<ObjectIdentifier>()
-    var held = 0
+    private var nextHeld = Set<ObjectIdentifier>()
+    private var ids = [ObjectIdentifier:Int]()
+    private var leaveHolds = [ObjectIdentifier:LeaveHold]()
+    private var held = 0
+    #if os(macOS)
     override var acceptsFirstResponder: Bool { true }
     override func keyDown(with e:NSEvent) {
         if e.isARepeat { return }
         if e.keyCode == 46 { effects.toggle(); return }
-        if e.keyCode == 45, let level = scene as? Level, level.urls.count > 1 {
-            let first = level.urls.removeFirst()
-            level.urls.append(first)
-            level.showCode()
-        }
+        if e.keyCode == 45 { (scene as? Level)?.cycleAddress() }
         if e.keyCode == 36 { advance(); return }
         if let n = Int(e.characters(byApplyingModifiers:[]) ?? ""), (0...9).contains(n) {
             held = 0
@@ -55,22 +60,67 @@ final class GameView: SKView {
         held = 0
         if game.players[0] != nil { game.control(0,0) }
     }
-    var ids = [ObjectIdentifier:Int]()
-    func poll() {
+    #endif
+
+    private func next(_ key:ObjectIdentifier, _ pressed:Bool) -> Bool {
+        guard pressed else { nextHeld.remove(key); return false }
+        guard nextHeld.insert(key).inserted else { return false }
+        if game.won { advance(); return true }
+        #if os(tvOS)
+        (scene as? Level)?.cycleAddress()
+        #endif
+        return false
+    }
+
+    #if os(tvOS)
+    private func pollRemote(_ pad:GCController, _ remote:GCMicroGamepad, _ id:Int, _ key:ObjectIdentifier) {
+        let input = pad.physicalInputProfile
+        let dpad = input.dpads[GCInputDirectionalCardinalDpad] ?? remote.dpad
+        let action = (input.buttons[GCInputDirectionalCenterButton] ?? remote.buttonA).isPressed
+        let jump = remote.buttonX.isPressed
+        if next(key,dpad.up.isPressed) { return }
+        guard game.players[id] != nil || jump || action else { return }
+        var b = 0
+        if dpad.xAxis.value < -0.35 { b |= 1 }
+        if dpad.xAxis.value > 0.35 { b |= 2 }
+        if jump { b |= 4 }
+        if action { b |= 8 }
+        if dpad.down.isPressed { b |= 16 }
+        game.control(id,b)
+    }
+    #endif
+
+    func cancelLeaveHolds() {
+        leaveHolds.removeAll()
+    }
+
+    func poll(_ time:TimeInterval) {
         let pads = GCController.controllers()
         for (key,id) in ids where !pads.contains(where:{ ObjectIdentifier($0)==key }) {
             game.leave(id)
             ids.removeValue(forKey:key)
+            nextHeld.remove(key)
+            leaveHolds.removeValue(forKey:key)
         }
         for pad in pads {
-            guard let c = pad.extendedGamepad else { continue }
+            #if os(tvOS)
+            guard pad.extendedGamepad != nil || pad.microGamepad != nil else { continue }
+            #else
+            guard pad.extendedGamepad != nil else { continue }
+            #endif
             let key = ObjectIdentifier(pad)
             let id = ids[key] ?? (1...).first { !ids.values.contains($0) }!
             ids[key] = id
-            if c.buttonY.isPressed {
-                if nextHeld.insert(key).inserted { advance() }
-            } else { nextHeld.remove(key) }
-            if c.buttonB.isPressed { game.leave(id); continue }
+            #if os(tvOS)
+            if let remote = pad.microGamepad, pad.extendedGamepad == nil {
+                pollRemote(pad,remote,id,key)
+                continue
+            }
+            #endif
+            guard let c = pad.extendedGamepad else { continue }
+            _ = next(key,c.buttonY.isPressed)
+            if leaveHolds[key,default:.idle].update(pressed:c.buttonB.isPressed,at:time) { game.leave(id) }
+            if case .completed? = leaveHolds[key] { continue }
             guard game.players[id] != nil || c.buttonA.isPressed else { continue }
             var b = 0
             if c.leftThumbstick.xAxis.value < -0.35 || c.dpad.left.isPressed { b |= 1 }
@@ -139,7 +189,17 @@ final class Level: SKScene {
         }
         label(panel,"Skanna för att spela",122,681,18,mint)
         label(panel,url,122,474,16)
+        #if os(tvOS)
+        if urls.count>1 { label(panel,"↑ / Y  Byt adress",122,452,16) }
+        #else
         if urls.count>1 { label(panel,"N  Byt adress",122,452,16) }
+        #endif
+    }
+    func cycleAddress() {
+        guard urls.count > 1 else { return }
+        let first = urls.removeFirst()
+        urls.append(first)
+        showCode()
     }
     func celebrate(_ time:Double) {
         guard time >= nextBurst else { return }
@@ -163,16 +223,16 @@ final class Level: SKScene {
         }
     }
     let actors = SKNode()
-    let mint = NSColor(red:0.36,green:1,blue:0.8,alpha:1)
-    let night = NSColor(red:0.045,green:0.07,blue:0.19,alpha:1)
-    let stone = NSColor(red:0.19,green:0.24,blue:0.45,alpha:1)
-    func rect(_ parent:SKNode,_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ color:NSColor) {
+    let mint = SKColor(red:0.36,green:1,blue:0.8,alpha:1)
+    let night = SKColor(red:0.045,green:0.07,blue:0.19,alpha:1)
+    let stone = SKColor(red:0.19,green:0.24,blue:0.45,alpha:1)
+    func rect(_ parent:SKNode,_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ color:SKColor) {
         let n = SKSpriteNode(color:color,size:CGSize(width:w,height:h))
         n.anchorPoint = .zero
         n.position = CGPoint(x:x,y:y)
         parent.addChild(n)
     }
-    func label(_ parent:SKNode,_ s:String,_ x:Int,_ y:Int,_ size:CGFloat,_ color:NSColor = .white) {
+    func label(_ parent:SKNode,_ s:String,_ x:Int,_ y:Int,_ size:CGFloat,_ color:SKColor = .white) {
         let n = SKLabelNode(fontNamed:"AvenirNext-Bold")
         n.text = s
         n.fontSize = size
@@ -241,7 +301,7 @@ final class Level: SKScene {
         cloud.position = CGPoint(x:box.x,y:box.y+44)
         cloud.zPosition = 4
         terrain.addChild(cloud)
-        let colors: [NSColor] = [.brown,.orange,.systemYellow]
+        let colors: [SKColor] = [.brown,.orange,.systemYellow]
         for i in 0..<36 {
             let x = CGFloat(i%6)*14-35
             let y = CGFloat(i/6)*14-35
@@ -327,7 +387,7 @@ final class Level: SKScene {
         for (i,s) in g.shots.enumerated() { boltNodes[i].position = CGPoint(x:s.x,y:s.y) }
     }
 
-    private let accents:[NSColor] = [.systemOrange,.systemRed,.cyan,.systemPink,.systemPurple]
+    private let accents:[SKColor] = [.systemOrange,.systemRed,.cyan,.systemPink,.systemPurple]
 
     override func didMove(to view:SKView) {
         backgroundColor = night
@@ -353,7 +413,7 @@ final class Level: SKScene {
     private var boss = SKNode()
     private var bossLife = [SKNode]()
 
-    private func buildBoss(_ accent:NSColor) {
+    private func buildBoss(_ accent:SKColor) {
         boss = SKNode()
         boss.zPosition = 2
         terrain.addChild(boss)
@@ -404,7 +464,7 @@ final class Level: SKScene {
         warnings.removeAll()
         monsterNodes.removeAll()
         boltNodes.removeAll()
-        let alternate:[[NSColor]] = [accents,[.systemTeal,.orange,.systemBlue,.systemYellow,.cyan],
+        let alternate:[[SKColor]] = [accents,[.systemTeal,.orange,.systemBlue,.systemYellow,.cyan],
                                        [.systemPink,.yellow,.systemPurple,.systemTeal,.systemOrange]]
         let accent = g.isBoss ? accents[family] : alternate[g.variation][family]
         for (row,l) in g.stage.ledges.enumerated() {
@@ -418,7 +478,7 @@ final class Level: SKScene {
             n.xScale = CGFloat(sqrt(1+slope*slope))
             let depth = family == 0 || family == 3 || family == 4 ? l.top+40 : 24
             let boost = row == g.stage.boostRow
-            let edge:NSColor = boost || l.kind == .spring ? .yellow : accent
+            let edge:SKColor = boost || l.kind == .spring ? .yellow : accent
             rect(n,0,-depth,w,depth,stone)
             rect(n,0,-6,w,6,current == 0 ? .white : edge)
             for x in stride(from:12,to:w-10,by:38) {
@@ -484,9 +544,9 @@ final class Level: SKScene {
         label(goalSign,"MÅL ↓",goal,Int(last.height(goal))+34,22,mint)
     }
 
-    private func presentStage(_ g:Game) {
+    private func presentStage(_ g:Game, deltaTime:TimeInterval) {
         if current != g.index { build(g) }
-        cameraState.follow(g)
+        cameraState.follow(g,deltaTime:deltaTime)
         let s = cameraState.scale
         world.setScale(CGFloat(s))
         world.position = CGPoint(x:640-cameraState.x*s,y:360-cameraState.y*s)
@@ -540,12 +600,13 @@ final class Level: SKScene {
     var previous = 0.0, elapsed = 0.0
     override func update(_ time:TimeInterval) {
         guard let v = view as? GameView else { return }
-        v.poll()
+        v.poll(time)
         let game = v.game
-        elapsed += min(0.1,time-previous)
+        let deltaTime = previous == 0 ? 1.0/60 : min(0.1,time-previous)
+        elapsed += deltaTime
         previous = time
         while elapsed >= 1.0/60 { game.tick(); elapsed -= 1.0/60 }
-        presentStage(game)
+        presentStage(game,deltaTime:deltaTime)
         if lastCount != game.players.count || lastWin != game.won {
             let waiting = game.players.isEmpty
             panel.setScale(waiting ? 1 : 0.67)
@@ -558,15 +619,24 @@ final class Level: SKScene {
             label(status,game.stage.hint,640,658,16)
             label(status,"Spelare  \(game.players.count)",1160,680,18,mint)
             rect(status,0,0,1280,35,night)
+            #if os(tvOS)
+            let action = family == 4 ? "Mitten/X: Byt figur   ·   ↓: Låda" : "Mitten/X: Låda"
+            label(status,"← → Gå   ·   Dubbeltryck: Spring   ·   Spela/paus/A: Hoppa/skjut   ·   \(action)   ·   Håll B 3 s: Lämna",640,12,16)
+            let nextControl = "↑, Y eller mobilen"
+            let joinControl = "Skanna koden eller tryck på mitten, spela/paus eller A"
+            #else
             let action = family == 4 ? "↓ / X Byt   ↑ / styrkors ned Låda" : "↑ / X Ta eller lägg"
-            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa eller skjut   ·   \(action)   ·   Esc / B  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–9 / 0 / ⇧0  Bana   ·   M  Ljud",640,12,14)
+            label(status,"← →  Gå   ·   Dubbeltryck  Spring   ·   Mellanslag / A  Hoppa eller skjut   ·   \(action)   ·   Esc / håll B 3 s  Lämna   ·   R  Omstart   ·   1–9 / ⇧1–9 / 0 / ⇧0  Bana   ·   M  Ljud",640,12,14)
+            let nextControl = "Enter, Y eller mobilen"
+            let joinControl = "Skanna koden, tryck på en pil eller A"
+            #endif
             if game.won {
                 let action = current == Stage.all.count-1 ? "Spela från början" : "Nästa bana"
                 rect(status,300,395,680,96,night)
                 label(status,"Ni klarade \(game.stage.name)!",640,449,26,mint)
-                label(status,"\(action)   ·   Enter, Y eller mobilen",640,414,19)
+                label(status,"\(action)   ·   \(nextControl)",640,414,19)
             } else if game.players.isEmpty {
-                label(status,"Skanna koden, tryck på en pil eller A",640,430,23)
+                label(status,joinControl,640,430,23)
             }
         }
         mobile?.setStage(current)
@@ -605,7 +675,7 @@ final class Level: SKScene {
             node.position = position
             actors.addChild(node)
             figures[id] = (node,p.direction,p.carrying,p.role,p.hearts)
-            let color:NSColor = p.ghost ? .white : [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
+            let color:SKColor = p.ghost ? .white : [.systemPink,mint,.systemYellow,.cyan,.systemPurple][abs(id)%5]
             rect(node,-16,0,12,12,color)
             rect(node,4,0,12,12,color)
             for case let foot as SKSpriteNode in node.children.prefix(2) {
@@ -652,6 +722,7 @@ final class Level: SKScene {
 
     }
 }
+#if os(macOS)
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let window = NSWindow(contentRect:NSMakeRect(0,0,1024,576),styleMask:[.titled,.closable,.resizable,.miniaturizable],backing:.buffered,defer:false)
@@ -659,9 +730,7 @@ window.title = "Operation Midnatt"
 window.isReleasedWhenClosed = false
 let view = GameView(frame:window.contentView!.bounds)
 window.contentView = view
-let scene = Level(size:CGSize(width:1280,height:720))
-scene.scaleMode = .aspectFit
-view.presentScene(scene)
+view.startGame()
 window.center()
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(view)
@@ -669,3 +738,6 @@ NotificationCenter.default.addObserver(view,selector:#selector(GameView.releaseK
 NotificationCenter.default.addObserver(forName:NSWindow.willCloseNotification,object:window,queue:.main) { _ in app.terminate(nil) }
 app.activate(ignoringOtherApps:true)
 app.run()
+#elseif os(tvOS)
+UIApplicationMain(CommandLine.argc,CommandLine.unsafeArgv,nil,NSStringFromClass(TVAppDelegate.self))
+#endif
